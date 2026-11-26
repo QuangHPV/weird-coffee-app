@@ -1,0 +1,336 @@
+package app.coffee
+
+import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.time.Instant
+
+class Replacement(val oldId: String, val newId: String, val reason: String, val changes: List<String>)
+
+/**
+ * Everything the screens show. The phone is a peer of the Mac: it keeps its own copy, changes it at once,
+ * and keeps each change in an outbox until the Mac can take it (a sleeping Mac just means a longer wait).
+ * Reads and sends every 15 seconds while the app is on screen. Claude and Playwright stay on the Mac.
+ */
+class AppState(app: Application) : AndroidViewModel(app) {
+    val settings = Settings(app)
+    private val api = Api(settings)
+    private val cache = File(app.filesDir, "snapshot.json")
+    private val outbox = Outbox(File(app.filesDir, "outbox.json"))
+    private val flushLock = Mutex()
+
+    var connected by mutableStateOf(settings.connected)
+    var theme by mutableStateOf(settings.theme)
+    var beans by mutableStateOf<List<Bean>>(emptyList())
+    var ranking by mutableStateOf<List<String>>(emptyList())
+    var roasters by mutableStateOf<Set<String>>(emptySet())      // the ones the user follows
+    var allRoasters by mutableStateOf<List<String>>(emptyList())
+    var sources by mutableStateOf<List<Source>>(emptyList())
+    var runs by mutableStateOf<List<Run>>(emptyList())
+    var running by mutableStateOf<JSONObject?>(null)
+    var replacements by mutableStateOf<List<Replacement>>(emptyList())
+    var tasks by mutableStateOf<List<Task>>(emptyList())
+    var backlogError by mutableStateOf<String?>(null)
+    var filters by mutableStateOf(Filters())
+    var wishLevel by mutableStateOf(settings.wishLevel)
+    var quietScans by mutableStateOf(settings.quietScans)
+    var notifications by mutableStateOf(settings.notifications)
+    var loaded by mutableStateOf(false)
+    var offline by mutableStateOf(false)
+    var message by mutableStateOf<String?>(null)
+    var busy by mutableStateOf(false)
+    var pending by mutableIntStateOf(outbox.ops.size)     // changes waiting for the Mac
+    private var poll: Job? = null
+    private var foreground = false
+    private var syncedRanking: List<String> = emptyList()   // the Wish list as the Mac last had it
+
+    // A newer build on the Mac downloads quietly; "ready" means it can be installed.
+    var updateState by mutableStateOf("none")       // none, downloading, ready
+    var updateProgress by mutableStateOf(0f)
+    var updateName by mutableStateOf("")
+    var updateFile by mutableStateOf<File?>(null)
+    private var checkingUpdate = false
+
+    init {
+        loadCache()
+        outbox.ops.forEach { applyLocal(it) }
+        if (connected) { startPolling(); Checks.schedule(app) }
+    }
+
+    private fun loadCache() {
+        runCatching {
+            val d = JSONObject(cache.readText())
+            beans = parseBeans(d.getJSONArray("beans"))
+            ranking = d.getJSONObject("ranking").strings("ids")
+            syncedRanking = ranking
+            roasters = d.getJSONObject("roasters").strings("selected").toSet()
+            applyUpdate(d.getJSONObject("update"))
+            d.optJSONObject("backlog")?.let { tasks = parseTasks(it.getJSONObject("document")) }
+            loaded = true
+        }
+    }
+
+    /** The app polls only while it is on screen; in the background the notification check takes over. */
+    fun setForeground(on: Boolean) {
+        foreground = on
+        if (on && connected) viewModelScope.launch { cycle() }
+    }
+
+    fun startPolling() {
+        poll?.cancel()
+        poll = viewModelScope.launch {
+            while (true) {
+                if (foreground) cycle()
+                delay(15000)
+            }
+        }
+    }
+
+    private suspend fun cycle() {
+        flush()
+        if (outbox.ops.isEmpty()) refresh()
+    }
+
+    private fun signedOut() {
+        settings.disconnect(); connected = false; poll?.cancel(); Checks.cancel(getApplication())
+    }
+
+    suspend fun refresh() {
+        try {
+            val beansJson = api.arr("/api/beans")
+            val rankingJson = api.obj("/api/ranking")
+            val roastersJson = api.obj("/api/roasters")
+            val updateJson = api.obj("/api/update")
+            val pendingJson = api.arr("/api/replacements")
+            if (outbox.ops.isNotEmpty()) return      // a change was made meanwhile: send it first, then read
+            beans = parseBeans(beansJson)
+            ranking = rankingJson.strings("ids")
+            syncedRanking = ranking
+            roasters = roastersJson.strings("selected").toSet()
+            applyUpdate(updateJson)
+            replacements = (0 until pendingJson.length()).map {
+                val o = pendingJson.getJSONObject(it)
+                Replacement(o.optString("old_id"), o.optString("new_id"), o.optString("reason"), o.strings("changes"))
+            }
+            var backlogJson: JSONObject? = null
+            runCatching {
+                backlogJson = api.obj("/api/backlog")
+                tasks = parseTasks(backlogJson!!.getJSONObject("document"))
+                backlogError = null
+            }.onFailure { backlogError = it.message }
+            if (allRoasters.isEmpty()) allRoasters = sources.map { it.roaster }.sorted()
+            offline = false
+            loaded = true
+            // Everything on screen counts as seen, so the background check only announces what comes later.
+            settings.seenBeans = beans.map { it.id }.toSet()
+            viewModelScope.launch { checkUpdate() }
+            runCatching {
+                val d = JSONObject().put("beans", beansJson).put("ranking", rankingJson).put("roasters", roastersJson).put("update", updateJson)
+                backlogJson?.let { d.put("backlog", it) }
+                cache.writeText(d.toString())
+            }
+        } catch (e: ApiException) {
+            if (e.status == 401) signedOut()
+            offline = true
+        }
+    }
+
+    private suspend fun checkUpdate() {
+        if (checkingUpdate || updateState != "none") return
+        checkingUpdate = true
+        try {
+            val v = api.obj("/api/app-version")
+            val code = v.optInt("versionCode")
+            val dir = File(getApplication<Application>().cacheDir, "updates")
+            if (code <= BuildConfig.VERSION_CODE) { dir.deleteRecursively(); return }
+            dir.mkdirs()
+            val file = File(dir, "another-cup-$code.apk")
+            updateName = v.optString("versionName")
+            if (!file.exists()) {
+                updateState = "downloading"
+                updateProgress = 0f
+                api.download("/app.apk", file) { updateProgress = it }
+            }
+            updateFile = file
+            updateState = "ready"
+            if (settings.notifiedVersion < code) settings.notifiedVersion = code    // seen on screen: no notification needed
+        } catch (e: ApiException) {
+            updateState = "none"
+        } finally {
+            checkingUpdate = false
+        }
+    }
+
+    private fun applyUpdate(update: JSONObject) {
+        sources = parseSources(update.optJSONArray("sources"))
+        val list = update.optJSONArray("runs")
+        runs = if (list == null) emptyList() else (0 until list.length()).map { Run(list.getJSONObject(it)) }
+        running = if (update.optBoolean("running")) update.optJSONObject("run") else null
+        allRoasters = (sources.map { it.roaster } + allRoasters).distinct().sorted()
+    }
+
+    // ---- connect ----
+
+    fun connect(host: String, code: String, name: String, onDone: (String?) -> Unit) {
+        viewModelScope.launch {
+            try {
+                val cleanHost = host.trim().let { if (':' in it) it else "$it:8000" }
+                val token = api.pair(cleanHost, code, name)
+                settings.host = cleanHost
+                settings.token = token
+                connected = true
+                foreground = true
+                startPolling()
+                Checks.schedule(getApplication())
+                onDone(null)
+            } catch (e: ApiException) { onDone(e.message) }
+        }
+    }
+
+    fun disconnect() {
+        poll?.cancel(); Checks.cancel(getApplication()); settings.disconnect(); connected = false; loaded = false
+        cache.delete(); outbox.clear(); pending = 0; beans = emptyList(); tasks = emptyList(); ranking = emptyList()
+    }
+
+    // ---- changes: applied here at once, sent to the Mac when it is reachable ----
+
+    private fun applyLocal(op: JSONObject) {
+        when (op.getString("op")) {
+            "ranking" -> ranking = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
+            "archive" -> beans = beans.map {
+                if (it.id == op.getString("id")) Bean(it.id, it.roaster, it.title, it.url, it.price, it.grams, it.per100g, it.available, it.gone, it.firstSeen, op.getBoolean("archived"), it.label) else it
+            }
+            "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
+            "task_add" -> tasks = tasks + parseTask(op.getJSONObject("task"))
+            "task_edit" -> tasks = tasks.map {
+                if (it.id == op.getString("id")) JSONObject(it.raw.toString()).also { copy -> applyFields(copy, op.getJSONObject("fields")) }.let(::parseTask) else it
+            }
+            "task_delete" -> tasks = tasks.filter { it.id != op.getString("id") }
+            "decide" -> {
+                val old = op.getString("old")
+                val new = op.getString("new")
+                replacements = replacements.filter { !(it.oldId == old && it.newId == new) }
+                if (op.getBoolean("accept") && old in ranking) ranking = ranking.map { if (it == old) new else it }.distinct()
+            }
+        }
+    }
+
+    private fun enqueue(op: JSONObject) {
+        outbox.add(op)
+        applyLocal(op)
+        pending = outbox.ops.size
+        viewModelScope.launch { flush() }
+    }
+
+    /** Sends the outbox in order. An unreachable Mac stops it and keeps everything; a refusal drops just that change. */
+    private suspend fun flush() = flushLock.withLock {
+        while (true) {
+            val op = outbox.ops.firstOrNull() ?: break
+            try {
+                send(op)
+                outbox.remove(op)
+                pending = outbox.ops.size
+                offline = false
+            } catch (e: ApiException) {
+                if (e.status == 401) { signedOut(); return@withLock }
+                if (e.status == 0 || e.status >= 500) { offline = true; return@withLock }
+                message = e.message
+                outbox.remove(op)
+                pending = outbox.ops.size
+            }
+        }
+    }
+
+    private suspend fun send(op: JSONObject) {
+        when (op.getString("op")) {
+            "ranking" -> sendRanking(op)
+            "archive" -> api.obj("/api/archive", "PUT", JSONObject().put("id", op.getString("id")).put("archived", op.getBoolean("archived")))
+            "roasters" -> api.obj("/api/roasters", "PUT", JSONObject().put("roasters", op.getJSONArray("names")))
+            "decide" -> try {
+                api.obj("/api/replacements/decide", "POST", JSONObject().put("old_id", op.getString("old")).put("new_id", op.getString("new")).put("accept", op.getBoolean("accept")))
+            } catch (e: ApiException) { if (e.status != 400) throw e }      // 400: the Mac already decided
+            else -> sendTask(op)
+        }
+    }
+
+    private suspend fun sendRanking(op: JSONObject) {
+        val base = op.getJSONArray("base").let { a -> (0 until a.length()).map { a.getString(it) } }
+        val mine = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
+        val known = beans.map { it.id }.toSet()
+        repeat(3) {
+            val now = api.obj("/api/ranking")
+            val merged = mergeRanking(base, mine, now.strings("ids")).filter { it in known || known.isEmpty() }
+            try {
+                api.obj("/api/ranking", "PUT", JSONObject().put("ids", JSONArray(merged)).put("revision", now.opt("revision") ?: JSONObject.NULL))
+                syncedRanking = merged
+                if (outbox.ops.size == 1 && outbox.ops[0] === op) ranking = merged
+                return
+            } catch (e: ApiException) { if (e.status != 409) throw e }
+        }
+        throw ApiException("The Wish list kept changing on the Mac")
+    }
+
+    private suspend fun sendTask(op: JSONObject) {
+        repeat(3) {
+            val current = api.obj("/api/backlog")
+            val doc = current.getJSONObject("document")
+            if (!applyTaskOp(doc, op)) return
+            try {
+                api.obj("/api/backlog", "PUT", JSONObject().put("document", doc).put("revision", current.optInt("revision")))
+                return
+            } catch (e: ApiException) { if (e.status != 409) throw e }
+        }
+        throw ApiException("The backlog kept changing on the Mac")
+    }
+
+    fun saveRanking(ids: List<String>) = enqueue(JSONObject().put("op", "ranking").put("ids", JSONArray(ids)).put("base", JSONArray(syncedRanking)))
+    fun toggleWish(bean: Bean) = saveRanking(if (bean.id in ranking) ranking - bean.id else ranking + bean.id)
+    fun setArchived(bean: Bean, archived: Boolean) = enqueue(JSONObject().put("op", "archive").put("id", bean.id).put("archived", archived))
+    fun saveRoasters(names: Set<String>) = enqueue(JSONObject().put("op", "roasters").put("names", JSONArray(names.toList())))
+    fun decide(r: Replacement, accept: Boolean) = enqueue(JSONObject().put("op", "decide").put("old", r.oldId).put("new", r.newId).put("accept", accept))
+
+    /** fields: text, lane (a name, or JSONObject.NULL for Inbox) and done_at (a time, or JSONObject.NULL). */
+    fun editTask(id: String, fields: JSONObject) = enqueue(JSONObject().put("op", "task_edit").put("id", id).put("fields", fields))
+    fun deleteTask(id: String) = enqueue(JSONObject().put("op", "task_delete").put("id", id))
+    fun addTask(text: String) = enqueue(
+        JSONObject().put("op", "task_add").put(
+            "task", JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("text", text)
+                .put("created", Instant.now().toString()).put("done_at", JSONObject.NULL),
+        ),
+    )
+
+    // ---- needs the Mac awake: scanning ----
+
+    private fun act(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            if (busy) return@launch
+            busy = true
+            try { block(); message = null } catch (e: ApiException) { message = e.message } finally { busy = false }
+        }
+    }
+
+    /** Asks the Mac to scan: the out of date roasters (names = null) or the ones picked. Claude and Playwright run only on the Mac. */
+    fun scan(names: List<String>?) = act {
+        val body = JSONObject().put("limit", 10).put("roasters", if (names == null) "stale" else JSONArray(names))
+        applyUpdate(api.obj("/api/update", "POST", body))
+    }
+
+    // ---- settings ----
+
+    fun chooseTheme(value: String) { theme = value; settings.theme = value }
+    fun chooseWishLevel(value: Int) { wishLevel = value; settings.wishLevel = value }
+    fun chooseQuietScans(value: Boolean) { quietScans = value; settings.quietScans = value }
+    fun chooseNotifications(value: Boolean) { notifications = value; settings.notifications = value }
+}

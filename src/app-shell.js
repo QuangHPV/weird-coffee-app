@@ -1,4 +1,4 @@
-import { showToast } from './live-update.js';
+import { showToast } from '@another-cup/shared/ui/live-update.js';
 
 // Older WebAPKs can retain standalone mode until Android updates their metadata.
 // A deliberate tap provides fullscreen immediately, without reinstalling or data loss.

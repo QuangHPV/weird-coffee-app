@@ -1,17 +1,17 @@
 import { mountAppShell } from './app-shell.js';
 import { createAccountClient } from './account-client.js';
 import { createDataLoader, LoadError, readResult } from './data-loader.js';
-import { mountBacklog } from './backlog-ui.js';
-import './backlog-ui.css';
-import { typing, restoreDrafts, saveSpot, takeSpot, showToast } from './live-update.js';
+import { mountBacklog } from '@another-cup/shared/ui/backlog-ui.js';
+import '@another-cup/shared/ui/backlog-ui.css';
+import { typing, restoreDrafts, saveSpot, takeSpot, showToast } from '@another-cup/shared/ui/live-update.js';
 import { mountPushPrompt } from './push.js';
 import { getTheme, setTheme, startTheme } from './theme.js';
 import { startReleaseUpdates } from './release-updates.js';
 import { createAccountCache } from './account-cache.js';
-import { rowMark, runPlan, staleRoasters, wishShows, WISH_LEVELS, healthSummary, sourceHealth, ageText } from './activity-model.js';
-import { renderSourcePanel } from './source-panel.js';
-import { relayRoasters } from './relay.js';
-import { createLevelBar } from './level-bar.js';
+import { rowMark, runPlan, staleRoasters, wishShows, WISH_LEVELS, healthSummary, sourceHealth, ageText } from '@another-cup/shared/ui/activity-model.js';
+import { renderSourcePanel } from '@another-cup/shared/ui/source-panel.js';
+import { relayRoasters } from '@another-cup/shared/ui/relay.js';
+import { createLevelBar } from '@another-cup/shared/ui/level-bar.js';
 
 const $ = id => document.getElementById(id);
 mountAppShell();

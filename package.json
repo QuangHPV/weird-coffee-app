@@ -13,6 +13,7 @@
     "build:icons": "node scripts/build-icons.mjs"
   },
   "dependencies": {
+    "@another-cup/shared": "file:../shared",
     "@neondatabase/neon-js": "0.7.0-beta"
   },
   "devDependencies": {

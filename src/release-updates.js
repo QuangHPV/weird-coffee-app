@@ -1,4 +1,4 @@
-import { reloadWhenIdle } from './live-update.js';
+import { reloadWhenIdle } from '@another-cup/shared/ui/live-update.js';
 
 const mark = name => { performance.clearMarks(name); performance.mark(name); };
 

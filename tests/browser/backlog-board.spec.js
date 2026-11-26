@@ -38,15 +38,17 @@ test('a row opens in the editor, edits save themselves and the plus starts a new
   await page.locator('.bl-row').click();
   await expect(page.locator('.bl-list-pane')).toBeHidden();
   await expect(page.locator('[name=title]')).toHaveValue('Edit me #ui');
-  await expect(page.locator('[name=body]')).toHaveValue('old body');
+  await expect(page.locator('.bl-editor[data-part=notes]')).toContainText('old body');
   await expect(page.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await expect(page.locator('.bl-meta')).toContainText('Created');
   await page.locator('[name=title]').fill('Edited title #ui');
-  await page.locator('[name=body]').fill('- [x] new body');
-  await page.getByRole('tab', { name: 'Preview', exact: true }).click();
-  await expect(page.locator('.bl-preview input[type=checkbox]')).toBeChecked();
-  await expect.poll(() => saved(app, 'a').text).toBe('Edited title #ui\n- [x] new body');
-  await page.getByRole('button', { name: 'Back to list' }).click();
+  await page.locator('.bl-editor[data-part=tasks]').click();   // a click on a part starts editing it
+  await page.keyboard.type('new body');
+  await page.locator('[name=title]').click();
+  await expect(page.locator('.bl-editor[data-part=tasks] .bl-ln[data-k=c]')).toHaveText('new body');   // every line of the task list is a checkbox
+  await expect.poll(() => saved(app, 'a').text).toBe('Edited title #ui\nold body');
+  expect(saved(app, 'a').plan).toContain('- [ ] new body');
+  await swipeRight(page);
   await expect(page.locator('.bl-list-pane')).toBeVisible();
   await page.getByRole('button', { name: 'New task' }).click();
   await page.locator('[name=title]').fill('Brand new');
@@ -54,13 +56,8 @@ test('a row opens in the editor, edits save themselves and the plus starts a new
   expect(app.backlog.document.tasks[1].lane).toBe('now');
 });
 
-test('Back and swipe back keep what was typed', async ({ page }) => {
+test('swipe back keeps what was typed', async ({ page }) => {
   const app = await openBacklog(page, [task('a', 'Keep me', { lane: 'now' })]);
-  await page.locator('.bl-row').click();
-  await page.locator('[name=title]').fill('Typed then back');
-  await page.getByRole('button', { name: 'Back to list' }).click();
-  await expect(page.locator('.bl-list-pane')).toBeVisible();
-  await expect.poll(() => saved(app, 'a').text).toBe('Typed then back');
   await page.locator('.bl-row').click();
   await page.locator('[name=title]').fill('Typed then swiped');
   await swipeRight(page);
@@ -69,13 +66,18 @@ test('Back and swipe back keep what was typed', async ({ page }) => {
   await expect(page.locator('[data-view=backlog]')).toHaveClass(/active/);
 });
 
+async function pickLane(page, lane) {
+  await page.locator('.bl-menu-trigger').click();
+  await page.locator(`.bl-menu-option[data-value=${lane}]`).click();
+}
+
 test('lanes: Now holds three, a move follows the task, done goes to Done and Reopen returns it', async ({ page }) => {
   const app = await openBacklog(page, ['a', 'b', 'c', 'd'].map(id => task(id, `Task ${id}`, id === 'd' ? {} : { lane: 'now' })));
   await page.getByRole('tab', { name: /Inbox/ }).click();
   await page.locator('.bl-row').click();
-  await page.locator('[name=lane]').selectOption('now');
+  await pickLane(page, 'now');
   await expect(page.locator('.bl-message')).toContainText('Now is full');
-  await page.locator('[name=lane]').selectOption('later');
+  await pickLane(page, 'later');
   await expect.poll(() => saved(app, 'd').lane).toBe('later');
   await expect(page.getByRole('tab', { name: /Later/ })).toHaveClass(/on/);
   await page.locator('.bl-row').click();
@@ -124,14 +126,14 @@ test('a request task is read only but can be moved', async ({ page }) => {
   await expect(page.locator('[name=title]')).toHaveCount(0);
   await expect(page.locator('.bl-title-read')).toHaveText('Please add restaurants');
   await expect(page.getByRole('button', { name: 'Delete task' })).toHaveCount(0);
-  await page.locator('[name=lane]').selectOption('later');
+  await pickLane(page, 'later');
   await expect.poll(() => saved(app, 'r').lane).toBe('later');
 });
 
 test('wide screens show the list and the editor together', async ({ page }) => {
   await openBacklog(page, [task('a', 'First', { lane: 'now' }), task('b', 'Second', { lane: 'now' })], 1100);
   await expect(page.locator('.bl-list-pane')).toBeVisible();
-  await expect(page.locator('.bl-detail-pane')).toContainText('No task open');
+  await expect(page.locator('[name=title]')).toHaveValue('First');   // the first task in Now opens by itself
   await page.locator('.bl-row', { hasText: 'Second' }).click();
   await expect(page.locator('.bl-list-pane')).toBeVisible();
   await expect(page.locator('[name=title]')).toHaveValue('Second');
