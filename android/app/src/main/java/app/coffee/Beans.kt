@@ -212,8 +212,6 @@ fun BeanCard(
                 }
                 Column(Modifier.widthIn(max = 280.dp).fillMaxWidth()) {
                     Hairline(Modifier.padding(bottom = 9.dp))
-                    Eyebrow("Taste profile")
-                    Spacer(Modifier.height(3.dp))
                     if (l != null) {
                         FlavourRow(l)
                         val roast = ROAST_LEVELS.indexOf((l.roast ?: "").lowercase()) + 1
@@ -252,60 +250,76 @@ fun ReplacementCard(r: Replacement, beans: Map<String, Bean>, enabled: Boolean, 
     }
 }
 
-/** The flavour wheel: one slice per family, fruit centred at the top under a Fruity arc that selects all four.
- *  Tap a slice to add or remove it; tap the centre to clear. */
+/** The flavour wheel: the inner ring holds Fruity and the other families, the outer ring the four fruit groups over Fruity.
+ *  Counts sit outside (Fruity's inside its slice). Unselected slices are tinted with a coloured icon, selected ones solid
+ *  with a white icon, and a slice with nothing to find is faded. Tap a slice to add or remove it; tap the centre to clear.
+ *  Drawn on the Mac page's grid: 244 by 280 units, centre at (122, 156). */
 @Composable
-fun FlavourWheel(selected: Set<String>, onChange: (Set<String>) -> Unit, modifier: Modifier = Modifier) {
+fun FlavourWheel(selected: Set<String>, count: (List<String>) -> Int, onChange: (Set<String>) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    val painters = FLAVOURS.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) }
-    val step = 360f / FLAVOURS.size
-    val start = -step * FRUITS.size / 2
-    val allFruit = FRUITS.all { it in selected }
-    val fruityText = androidx.compose.ui.text.rememberTextMeasurer()
+    val painters = (WHEEL_INNER + WHEEL_OUTER).map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) }
+    val counts = (WHEEL_INNER + WHEEL_OUTER).map { count(it.keys) }
+    val step = 360f / WHEEL_INNER.size
+    val start = -step / 2
+    val sub = step / WHEEL_OUTER.size
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    fun tap(slice: WheelSlice, n: Int) {
+        val all = slice.keys.all { it in selected }
+        if (!all && n == 0 && slice.keys.none { it in selected }) return
+        onChange(if (all) selected - slice.keys.toSet() else selected + slice.keys)
+    }
     androidx.compose.foundation.Canvas(
-        modifier.fillMaxWidth().widthIn(max = 300.dp).aspectRatio(1f).pointerInput(selected) {
+        modifier.fillMaxWidth().widthIn(max = 300.dp).aspectRatio(244f / 280f).pointerInput(selected, counts) {
             detectTapGestures { at ->
-                val u = size.width / 260f
-                val dx = at.x / u - 130f; val dy = at.y / u - 130f
+                val u = size.width / 244f
+                val dx = at.x / u - 122f; val dy = at.y / u - 156f
                 val r = kotlin.math.sqrt(dx * dx + dy * dy)
                 val angle = ((Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dy.toDouble())).toFloat() - start) % 360f + 360f) % 360f
-                val index = (angle / step).toInt().coerceIn(0, FLAVOURS.size - 1)
                 when {
-                    r < 40f -> onChange(emptySet())
-                    r <= 112f -> FLAVOURS[index].key.let { onChange(if (it in selected) selected - it else selected + it) }
-                    r <= 132f && index < FRUITS.size -> onChange(if (allFruit) selected - FRUITS.toSet() else selected + FRUITS)
+                    r < 28f -> onChange(emptySet())
+                    r <= 101f -> (angle / step).toInt().coerceIn(0, WHEEL_INNER.size - 1).let { tap(WHEEL_INNER[it], counts[it]) }
+                    r <= 145f && angle < step -> (angle / sub).toInt().coerceIn(0, WHEEL_OUTER.size - 1).let { tap(WHEEL_OUTER[it], counts[WHEEL_INNER.size + it]) }
                 }
             }
         },
     ) {
-        val u = size.width / 260f
-        val center = Offset(130f * u, 130f * u)
+        val u = size.width / 244f
+        val center = Offset(122f * u, 156f * u)
         fun ring(r: Float) = androidx.compose.ui.geometry.Rect(center.x - r * u, center.y - r * u, center.x + r * u, center.y + r * u)
-        FLAVOURS.forEachIndexed { i, f ->
-            val on = f.key in selected
-            val a = start + i * step
+        fun at(r: Float, a: Float): Offset {
+            val rad = Math.toRadians(a.toDouble())
+            return Offset(center.x + r * u * kotlin.math.sin(rad).toFloat(), center.y - r * u * kotlin.math.cos(rad).toFloat())
+        }
+        fun slice(i: Int, s: WheelSlice, a: Float, span: Float, r0: Float, r1: Float, iconR: Float, iconSize: Float, countR: Float, inside: Boolean) {
+            val chosen = s.keys.count { it in selected }
+            val on = chosen == s.keys.size
+            val n = counts[i]
+            val faded = n == 0 && chosen == 0
+            val alpha = if (faded) .3f else 1f
             val path = androidx.compose.ui.graphics.Path().apply {
-                arcTo(ring(112f), a - 90f, step, true)
-                arcTo(ring(44f), a - 90f + step, -step, false)
+                arcTo(ring(r1), a - 90f, span, true)
+                arcTo(ring(r0), a - 90f + span, -span, false)
                 close()
             }
-            drawPath(path, if (on) f.color else androidx.compose.ui.graphics.lerp(p.panel, f.color, if (p.dark) .22f else .16f))
-            drawPath(path, p.panel, style = Stroke(2.dp.toPx()))
-            val mid = Math.toRadians((a + step / 2).toDouble())
-            val iconSize = 22f * u
-            val ix = center.x + 78f * u * kotlin.math.sin(mid).toFloat() - iconSize / 2
-            val iy = center.y - 78f * u * kotlin.math.cos(mid).toFloat() - iconSize / 2
-            val tint = if (on) Color.White else if (p.dark) androidx.compose.ui.graphics.lerp(f.color, Color.White, .3f) else f.color
-            translate(ix, iy) { with(painters[i]) { draw(androidx.compose.ui.geometry.Size(iconSize, iconSize), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint)) } }
+            val fill = when { on -> s.color; chosen > 0 -> androidx.compose.ui.graphics.lerp(p.panel, s.color, .5f); else -> androidx.compose.ui.graphics.lerp(p.panel, s.color, if (p.dark) .26f else .2f) }
+            drawPath(path, fill, alpha = alpha)
+            drawPath(path, p.panel, style = Stroke(2f * u))
+            val ink = if (on) Color.White else if (p.dark) androidx.compose.ui.graphics.lerp(s.color, Color.White, .3f) else s.color
+            val c = at(iconR, a + span / 2)
+            val px = iconSize * u
+            translate(c.x - px / 2, c.y - px / 2) { with(painters[i]) { draw(androidx.compose.ui.geometry.Size(px, px), alpha = alpha, colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(ink)) } }
+            val text = measurer.measure("$n", androidx.compose.ui.text.TextStyle(
+                color = if (on && inside) Color.White else if (on) p.text else p.muted, fontSize = (11f * u / density).sp,
+                fontWeight = if (on) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium,
+            ))
+            val t = at(countR, a + span / 2)
+            drawText(text, topLeft = Offset(t.x - text.size.width / 2f, t.y - text.size.height / 2f), alpha = alpha)
         }
-        // The Fruity arc over the four fruit slices, with its name at the top.
-        drawArc(if (allFruit) p.text else p.line, start - 90f + 2f, step * FRUITS.size - 4f, false, ring(117f).topLeft, ring(117f).size, style = Stroke(1.dp.toPx()))
-        val label = fruityText.measure("FRUITY", androidx.compose.ui.text.TextStyle(color = if (allFruit) p.text else p.muted, fontSize = (9f * u / density).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (1.1f * u / density).sp))
-        drawRect(p.bg, Offset(center.x - label.size.width / 2f - 4f * u, center.y - 117f * u - label.size.height / 2f), androidx.compose.ui.geometry.Size(label.size.width + 8f * u, label.size.height.toFloat()))
-        drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - 117f * u - label.size.height / 2f))
+        WHEEL_INNER.forEachIndexed { i, s -> slice(i, s, start + i * step, step, 32f, 100f, 64f, 24f, if (i == 0) 88f else 113f, i == 0) }
+        WHEEL_OUTER.forEachIndexed { i, s -> slice(WHEEL_INNER.size + i, s, start + i * sub, sub, 102f, 142f, 122f, 17f, 151f, false) }
         if (selected.isNotEmpty()) {
-            drawCircle(p.panel, 38f * u, center)
-            drawCircle(p.line, 38f * u, center, style = Stroke(1.dp.toPx()))
+            drawCircle(p.panel, 26f * u, center)
+            drawCircle(p.line, 26f * u, center, style = Stroke(1.dp.toPx()))
             val k = 5f * u
             drawLine(p.muted, Offset(center.x - k, center.y - k), Offset(center.x + k, center.y + k), 1.6f * u, androidx.compose.ui.graphics.StrokeCap.Round)
             drawLine(p.muted, Offset(center.x + k, center.y - k), Offset(center.x - k, center.y + k), 1.6f * u, androidx.compose.ui.graphics.StrokeCap.Round)

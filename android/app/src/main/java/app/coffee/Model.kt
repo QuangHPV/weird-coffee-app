@@ -78,6 +78,20 @@ val FLAVOUR_KEYS = listOf("berry", "dried_fruit", "other_fruit", "citrus", "ferm
 val FRUITS = listOf("berry", "dried_fruit", "other_fruit", "citrus")
 fun flavourOf(key: String?) = FLAVOURS.firstOrNull { it.key == key }
 
+/** One slice of the wheel: Fruity covers the four fruit groups, which sit in the outer ring. */
+class WheelSlice(val keys: List<String>, val name: String, val color: androidx.compose.ui.graphics.Color, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+/** The inner ring, in SCA wheel order, Fruity at the top. */
+val WHEEL_INNER by lazy {
+    listOf(WheelSlice(FRUITS, "Fruity", androidx.compose.ui.graphics.Color(0xFFD0465C), Icons.Fruity)) +
+        listOf("fermented", "roasted", "spice", "nutty_cocoa", "sweet", "floral").map { k -> flavourOf(k)!!.let { WheelSlice(listOf(k), it.name, it.color, it.icon) } }
+}
+val WHEEL_OUTER by lazy { FRUITS.map { k -> flavourOf(k)!!.let { WheelSlice(listOf(k), it.name, it.color, it.icon) } } }
+
+/** Beans a slice would show: main flavour in keys, or the second one with "Include possible fits". */
+fun hasFlavour(bean: Bean, keys: List<String>, includeUnknown: Boolean): Boolean =
+    bean.label?.major in keys || (includeUnknown && bean.label?.minor in keys)
+
 val SORTS = listOf("per100g" to "Price per 100g", "flavour" to "Flavour", "new" to "Newest")
 val ORIGIN_AREAS = listOf(
     "Central America & Mexico" to listOf("Belize", "Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama"),
@@ -111,14 +125,14 @@ private fun fitsFlavour(label: Label?, f: Filters): Boolean {
     return label.major in f.flavours || (f.includeUnknown && label.minor in f.flavours)
 }
 
-/** skip is "origins" or "process" when counting how many beans one field would match. */
+/** skip is "origins", "process" or "flavour" when counting how many beans one field would match. */
 fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, skip: String? = null): Boolean {
     if (bean.roaster !in roasters) return false
     if (bean.archived != f.showArchived) return false
     if (f.inStock && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 60 && bean.per100g > f.max) return false
-    if (f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false
+    if (skip != "flavour" && f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false
     if (f.roastMin > 0 || f.roastMax < 2) {
         if (bean.label?.roast == null) { if (!f.includeUnknown) return false }
         else {
