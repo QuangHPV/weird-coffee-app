@@ -89,8 +89,8 @@ val WHEEL_INNER by lazy {
 val WHEEL_OUTER by lazy { FRUITS.map { k -> flavourOf(k)!!.let { WheelSlice(listOf(k), it.name, it.color, it.icon) } } }
 
 /** Beans a slice would show: main flavour in keys, or the second one with "Include possible fits". */
-fun hasFlavour(bean: Bean, keys: List<String>, includeUnknown: Boolean): Boolean =
-    bean.label?.major in keys || (includeUnknown && bean.label?.minor in keys)
+fun hasFlavour(bean: Bean, keys: List<String>, includeMinor: Boolean): Boolean =
+    bean.label?.major in keys || (includeMinor && bean.label?.minor in keys)
 
 val SORTS = listOf("per100g" to "Price per 100g", "flavour" to "Flavour", "new" to "Newest")
 val ORIGIN_AREAS = listOf(
@@ -105,7 +105,7 @@ val ORIGIN_AREAS = listOf(
 data class Filters(
     val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 60, val inStock: Boolean = true,
     val trustedOnly: Boolean = false, val showArchived: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
-    val includeUnknown: Boolean = true, val origins: Set<String> = emptySet(),
+    val includeUnknown: Boolean = false, val includeMinor: Boolean = true, val origins: Set<String> = emptySet(),
     val process: Map<String, String> = emptyMap(),   // value to "yes" or "no"
     val sort: String = "per100g",
 ) {
@@ -122,7 +122,7 @@ private fun values(bean: Bean, field: String): List<String> {
 private fun fitsFlavour(label: Label?, f: Filters): Boolean {
     if (label == null) return false
     if (label.major == null) return f.includeUnknown
-    return label.major in f.flavours || (f.includeUnknown && label.minor in f.flavours)
+    return label.major in f.flavours || (f.includeMinor && label.minor in f.flavours)
 }
 
 /** skip is "origins", "process" or "flavour" when counting how many beans one field would match. */

@@ -61,9 +61,10 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
         Section("Search") { Field(f.search, { f = f.copy(search = it.take(200)) }, placeholder = "Bean, roaster, origin…") }
         Section("Flavour") {
             val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "flavour") }
-            FlavourWheel(f.flavours, { keys -> pool.count { hasFlavour(it, keys, f.includeUnknown) } }, { f = f.copy(flavours = it) })
+            FlavourWheel(f.flavours, { keys -> pool.count { hasFlavour(it, keys, f.includeMinor) } }, { f = f.copy(flavours = it) })
             val names = WHEEL_INNER.flatMap { s -> if (s.keys.size > 1 && s.keys.all { it in f.flavours }) listOf(s.name) else s.keys.filter { it in f.flavours }.map { flavourOf(it)!!.name } }
             Muted(if (names.isEmpty()) "All flavours" else names.joinToString(", "), Modifier.fillMaxWidth(), size = 12.5f)
+            CheckRow("Match second flavour", f.includeMinor, { f = f.copy(includeMinor = it) })
         }
         Section("Price per 100g: ${if (f.max >= 60) "any" else "$${f.max}"}") {
             HairSlider(f.max.toFloat(), { f = f.copy(max = it.toInt()) }, 5f, 60f)
