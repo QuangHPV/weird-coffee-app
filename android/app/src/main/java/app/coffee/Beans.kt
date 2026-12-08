@@ -45,6 +45,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.text.drawText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -102,24 +107,38 @@ fun TasteMeter(
     }
 }
 
-/** The five-dot body meter: filled dots up to the score. */
+/** The main flavour as a coloured icon and name, the second one smaller and faded; tap to read why. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BodyMeter(body: Int?, dot: Color) {
+private fun FlavourRow(l: Label) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt("bright", Modifier.weight(1f), size = 12f, color = p.muted)
-        if (body == null) NotStated() else Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            for (n in 1..5) Dot(dot, if (n <= body) "full" else "empty")
+    var open by remember { mutableStateOf(false) }
+    val major = flavourOf(l.major)
+    val minor = flavourOf(l.minor)
+    val why = l.whyFlavour
+    fun ink(f: Flavour) = if (p.dark) androidx.compose.ui.graphics.lerp(f.color, Color.White, .3f) else f.color
+    Column(Modifier.fillMaxWidth().animateContentSize().then(if (why != null) Modifier.tap(true) { open = !open } else Modifier)) {
+        FlowRow(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            if (major == null) NotStated() else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Glyph(major.icon, ink(major), 18.dp); Txt(major.name, size = 13f, weight = 650, color = ink(major))
+                }
+                if (minor != null) Row(Modifier.alpha(.7f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Glyph(minor.icon, ink(minor), 14.dp); Txt(minor.name, size = 12f, color = ink(minor))
+                }
+            }
         }
-        Txt("rich", Modifier.weight(1f), size = 12f, color = p.muted, align = TextAlign.End)
+        if (open && why != null) {
+            Column(
+                Modifier.padding(top = 4.dp, bottom = 6.dp).fillMaxWidth().clip(RoundedCornerShape(4.dp)).background(p.bg).border(1.dp, p.line, RoundedCornerShape(4.dp)).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Txt(if (major == null) "Flavour: not stated" else "Flavour: ${major.name}${minor?.let { ", then ${it.name}" } ?: ""}", size = 12f, weight = 700)
+                Txt(why.reason, size = 13f)
+                for (q in why.quotes) Txt("“$q”", size = 12.5f, italic = true, color = p.muted)
+            }
+        }
     }
-}
-
-fun vibeOf(label: Label?): String? {
-    val funk = label?.funk
-    val body = label?.body
-    if (funk == null || body == null || funk !in 1..5 || body !in 1..5) return null
-    return "${if (funk >= 3) "funky" else "clean"}-${if (body >= 3) "rich" else "bright"}"
 }
 
 private fun firstSeen(value: String): String? {
@@ -135,7 +154,7 @@ fun BeanCard(
 ) {
     val p = LocalPalette.current
     val uri = LocalUriHandler.current
-    val quad = vibeOf(bean.label)?.let { p.quads[it] }
+    val flavour = flavourOf(bean.label?.major)
     val neutral = p.name == "neutral"
     val fly = LocalFlight.current
     var heartAt by remember { mutableStateOf(Offset.Zero) }
@@ -148,7 +167,7 @@ fun BeanCard(
         }
         firstShown = false
     }
-    Surface(modifier, bar = if (neutral) quad?.active else null, stale = staleOn, tint = quad?.active) {
+    Surface(modifier, bar = if (neutral) flavour?.color else null, stale = staleOn, tint = flavour?.color) {
         Row(if (rail != null) Modifier.height(IntrinsicSize.Min) else Modifier) {
             rail?.invoke()
             Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp).then(if (staleOn) Modifier.alpha(.78f) else Modifier), verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -158,7 +177,7 @@ fun BeanCard(
                 )
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Txt(bean.roaster, size = 13f, weight = 600, color = if (neutral && quad != null) quad.fg else p.accent)
+                        Txt(bean.roaster, size = 13f, weight = 600, color = if (neutral && flavour != null) flavour.color else p.accent)
                         Txt(
                             bean.title, Modifier.then(if (bean.url.startsWith("http")) Modifier.tap(true) { uri.openUri(bean.url) } else Modifier),
                             size = 17f, weight = 600, font = HeadFont, lineHeight = 22f,
@@ -195,9 +214,8 @@ fun BeanCard(
                     Hairline(Modifier.padding(bottom = 9.dp))
                     Eyebrow("Taste profile")
                     Spacer(Modifier.height(3.dp))
-                    if (l != null && l.hasFunk) {
-                        TasteMeter("clean", "funky", 5, l.funk, l.funkRange, l.whyFunk, "Clean to funky", p.funkDot.takeIf { neutral } ?: p.accent)
-                        BodyMeter(l.body, p.bodyDot.takeIf { neutral } ?: p.accent)
+                    if (l != null) {
+                        FlavourRow(l)
                         val roast = ROAST_LEVELS.indexOf((l.roast ?: "").lowercase()) + 1
                         val roastDot = p.roastDot.takeIf { neutral } ?: p.accent
                         if (l.roast == null) TasteMeter("light", "dark", 3, null, null, l.whyRoast, "Roast", roastDot, ROAST_LEVELS)
@@ -234,41 +252,63 @@ fun ReplacementCard(r: Replacement, beans: Map<String, Bean>, enabled: Boolean, 
     }
 }
 
-/** The taste atlas: clean to funky left to right, bright to rich bottom to top. Tap a quadrant to filter by it. */
+/** The flavour wheel: one slice per family, fruit centred at the top under a Fruity arc that selects all four.
+ *  Tap a slice to add or remove it; tap the centre to clear. */
 @Composable
-fun Atlas(selected: String?, onSelect: (String?) -> Unit, modifier: Modifier = Modifier) {
+fun FlavourWheel(selected: Set<String>, onChange: (Set<String>) -> Unit, modifier: Modifier = Modifier) {
     val p = LocalPalette.current
-    BoxWithConstraints(modifier.fillMaxWidth().widthIn(max = 300.dp).aspectRatio(1f)) {
-        val side = maxWidth
-        Column(Modifier.fillMaxSize().padding(side * .18f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (row in listOf(listOf("clean-rich", "funky-rich"), listOf("clean-bright", "funky-bright"))) {
-                Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    for (key in row) {
-                        val q = p.quads.getValue(key)
-                        val on = selected == key
-                        val hint = VIBES.first { it.first == key }.third
-                        val shape = RoundedCornerShape(2.dp)
-                        Box(
-                            Modifier.weight(1f).fillMaxSize().then(if (on) Modifier.shadow(5.dp, shape) else Modifier).clip(shape)
-                                .background(if (on) q.active else q.bg).tap(true) { onSelect(if (on) null else key) }.padding(5.dp),
-                            contentAlignment = Alignment.Center,
-                        ) { Txt(hint, size = 10.5f, weight = 600, color = if (on) Color(0xFFFFFAF6) else q.fg, align = TextAlign.Center, lineHeight = 13f) }
-                    }
+    val painters = FLAVOURS.map { androidx.compose.ui.graphics.vector.rememberVectorPainter(it.icon) }
+    val step = 360f / FLAVOURS.size
+    val start = -step * FRUITS.size / 2
+    val allFruit = FRUITS.all { it in selected }
+    val fruityText = androidx.compose.ui.text.rememberTextMeasurer()
+    androidx.compose.foundation.Canvas(
+        modifier.fillMaxWidth().widthIn(max = 300.dp).aspectRatio(1f).pointerInput(selected) {
+            detectTapGestures { at ->
+                val u = size.width / 260f
+                val dx = at.x / u - 130f; val dy = at.y / u - 130f
+                val r = kotlin.math.sqrt(dx * dx + dy * dy)
+                val angle = ((Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dy.toDouble())).toFloat() - start) % 360f + 360f) % 360f
+                val index = (angle / step).toInt().coerceIn(0, FLAVOURS.size - 1)
+                when {
+                    r < 40f -> onChange(emptySet())
+                    r <= 112f -> FLAVOURS[index].key.let { onChange(if (it in selected) selected - it else selected + it) }
+                    r <= 132f && index < FRUITS.size -> onChange(if (allFruit) selected - FRUITS.toSet() else selected + FRUITS)
                 }
             }
+        },
+    ) {
+        val u = size.width / 260f
+        val center = Offset(130f * u, 130f * u)
+        fun ring(r: Float) = androidx.compose.ui.geometry.Rect(center.x - r * u, center.y - r * u, center.x + r * u, center.y + r * u)
+        FLAVOURS.forEachIndexed { i, f ->
+            val on = f.key in selected
+            val a = start + i * step
+            val path = androidx.compose.ui.graphics.Path().apply {
+                arcTo(ring(112f), a - 90f, step, true)
+                arcTo(ring(44f), a - 90f + step, -step, false)
+                close()
+            }
+            drawPath(path, if (on) f.color else androidx.compose.ui.graphics.lerp(p.panel, f.color, if (p.dark) .22f else .16f))
+            drawPath(path, p.panel, style = Stroke(2.dp.toPx()))
+            val mid = Math.toRadians((a + step / 2).toDouble())
+            val iconSize = 22f * u
+            val ix = center.x + 78f * u * kotlin.math.sin(mid).toFloat() - iconSize / 2
+            val iy = center.y - 78f * u * kotlin.math.cos(mid).toFloat() - iconSize / 2
+            val tint = if (on) Color.White else if (p.dark) androidx.compose.ui.graphics.lerp(f.color, Color.White, .3f) else f.color
+            translate(ix, iy) { with(painters[i]) { draw(androidx.compose.ui.geometry.Size(iconSize, iconSize), colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(tint)) } }
         }
-        Box(Modifier.fillMaxSize().drawBehind {
-            val u = size.width / 100f
-            val line = p.accent
-            val w = 0.8.dp.toPx()
-            fun seg(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(line, Offset(x1 * u, y1 * u), Offset(x2 * u, y2 * u), w, androidx.compose.ui.graphics.StrokeCap.Round)
-            seg(9f, 50f, 91f, 50f); seg(9f, 50f, 14f, 47f); seg(9f, 50f, 14f, 53f); seg(91f, 50f, 86f, 47f); seg(91f, 50f, 86f, 53f)
-            seg(50f, 9f, 50f, 91f); seg(50f, 9f, 47f, 14f); seg(50f, 9f, 53f, 14f); seg(50f, 91f, 47f, 86f); seg(50f, 91f, 53f, 86f)
-        })
-        val mono = FontFamily.Monospace
-        Txt("CLEAN", Modifier.align(Alignment.CenterStart).offset(x = 10.dp, y = (-16).dp), size = 10f, weight = 600, font = mono, spacing = .3f)
-        Txt("FUNKY", Modifier.align(Alignment.CenterEnd).offset(x = (-10).dp, y = (-16).dp), size = 10f, weight = 600, font = mono, spacing = .3f)
-        Txt("RICH", Modifier.align(Alignment.TopStart).padding(start = side / 2 + 10.dp, top = 11.dp), size = 10f, weight = 600, font = mono, spacing = .3f)
-        Txt("BRIGHT", Modifier.align(Alignment.BottomStart).padding(start = side / 2 + 10.dp, bottom = 11.dp), size = 10f, weight = 600, font = mono, spacing = .3f)
+        // The Fruity arc over the four fruit slices, with its name at the top.
+        drawArc(if (allFruit) p.text else p.line, start - 90f + 2f, step * FRUITS.size - 4f, false, ring(117f).topLeft, ring(117f).size, style = Stroke(1.dp.toPx()))
+        val label = fruityText.measure("FRUITY", androidx.compose.ui.text.TextStyle(color = if (allFruit) p.text else p.muted, fontSize = (9f * u / density).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, letterSpacing = (1.1f * u / density).sp))
+        drawRect(p.bg, Offset(center.x - label.size.width / 2f - 4f * u, center.y - 117f * u - label.size.height / 2f), androidx.compose.ui.geometry.Size(label.size.width + 8f * u, label.size.height.toFloat()))
+        drawText(label, topLeft = Offset(center.x - label.size.width / 2f, center.y - 117f * u - label.size.height / 2f))
+        if (selected.isNotEmpty()) {
+            drawCircle(p.panel, 38f * u, center)
+            drawCircle(p.line, 38f * u, center, style = Stroke(1.dp.toPx()))
+            val k = 5f * u
+            drawLine(p.muted, Offset(center.x - k, center.y - k), Offset(center.x + k, center.y + k), 1.6f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+            drawLine(p.muted, Offset(center.x + k, center.y - k), Offset(center.x - k, center.y + k), 1.6f * u, androidx.compose.ui.graphics.StrokeCap.Round)
+        }
     }
 }

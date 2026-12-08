@@ -13,8 +13,8 @@ class Why(val reason: String, val quotes: List<String>)
 
 class Label(
     val origins: List<String>, val process: List<String>, val roast: String?, val roastRange: List<String>?,
-    val funk: Int?, val funkRange: List<Int>?, val body: Int?, val notes: List<String>,
-    val whyFunk: Why?, val whyRoast: Why?, val hasFunk: Boolean,
+    val notes: List<String>, val major: String?, val minor: String?,
+    val whyFlavour: Why?, val whyRoast: Why?,
 )
 
 class Bean(
@@ -27,14 +27,9 @@ class Bean(
 fun JSONObject.strings(key: String): List<String> =
     optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
 
-private fun JSONObject.ints(key: String): List<Int>? =
-    optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getInt(it) } }
-
 private fun JSONObject.why(key: String): Why? =
     optJSONObject("why")?.optJSONObject(key)?.takeIf { it.optString("reason").isNotBlank() }
         ?.let { Why(it.getString("reason"), it.strings("quotes")) }
-
-private fun JSONObject.intOrNull(key: String): Int? = if (has(key) && !isNull(key)) optInt(key) else null
 
 fun parseBean(o: JSONObject): Bean {
     val l = o.optJSONObject("label")
@@ -42,8 +37,10 @@ fun parseBean(o: JSONObject): Bean {
         Label(
             it.strings("origins"), it.strings("process"), if (it.isNull("roast")) null else it.optString("roast").ifBlank { null },
             it.optJSONArray("roast_range")?.let { a -> (0 until a.length()).map { i -> a.getString(i) } },
-            it.intOrNull("funk"), it.ints("funk_range"), it.intOrNull("body"), it.strings("notes"),
-            it.why("funk"), it.why("roast"), it.has("funk"),
+            it.strings("notes"),
+            it.optJSONObject("flavour")?.let { f -> if (f.isNull("major")) null else f.optString("major").takeIf { k -> k in FLAVOUR_KEYS } },
+            it.optJSONObject("flavour")?.let { f -> if (f.isNull("minor")) null else f.optString("minor").takeIf { k -> k in FLAVOUR_KEYS } },
+            it.why("flavour"), it.why("roast"),
         )
     }
     return Bean(
@@ -59,13 +56,29 @@ fun parseBeans(a: JSONArray) = (0 until a.length()).map { parseBean(a.getJSONObj
 
 // ---- filters (same rules as the phone web app) ----
 
-val VIBES = listOf(
-    Triple("clean-rich", "Clean and rich", "cocoa, nuts, caramel"),
-    Triple("funky-rich", "Funky and rich", "anaerobic, co-ferments"),
-    Triple("clean-bright", "Clean and bright", "washed, tea-like"),
-    Triple("funky-bright", "Funky and bright", "juicy, berries, florals"),
-)
-val SORTS = listOf("per100g" to "Price per 100g", "funk" to "Clean to Funky", "body" to "Bright to Rich", "new" to "Newest")
+/** Flavour wheel families (SCA / WCR), fruity split into its four groups, in wheel order. Same as the Mac page and label.py. */
+class Flavour(val key: String, val name: String, val color: androidx.compose.ui.graphics.Color, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+
+val FLAVOURS by lazy {
+    fun c(hex: Long) = androidx.compose.ui.graphics.Color(0xFF000000 or hex)
+    listOf(
+        Flavour("berry", "Berry", c(0xC8324F), Icons.Berry),
+        Flavour("dried_fruit", "Dried fruit", c(0x9A3D6C), Icons.DriedFruit),
+        Flavour("other_fruit", "Other fruit", c(0xE2703A), Icons.OtherFruit),
+        Flavour("citrus", "Citrus", c(0x8FA31E), Icons.Citrus),
+        Flavour("fermented", "Fermented", c(0x7B4FA8), Icons.Fermented),
+        Flavour("roasted", "Roasted", c(0x7D6A5C), Icons.Roasted),
+        Flavour("spice", "Spice", c(0xB5562A), Icons.Spice),
+        Flavour("nutty_cocoa", "Nutty/Cocoa", c(0x7A4A2A), Icons.NuttyCocoa),
+        Flavour("sweet", "Sweet", c(0xD4982A), Icons.Sweet),
+        Flavour("floral", "Floral", c(0xC96AA8), Icons.Floral),
+    )
+}
+val FLAVOUR_KEYS = listOf("berry", "dried_fruit", "other_fruit", "citrus", "fermented", "roasted", "spice", "nutty_cocoa", "sweet", "floral")
+val FRUITS = listOf("berry", "dried_fruit", "other_fruit", "citrus")
+fun flavourOf(key: String?) = FLAVOURS.firstOrNull { it.key == key }
+
+val SORTS = listOf("per100g" to "Price per 100g", "flavour" to "Flavour", "new" to "Newest")
 val ORIGIN_AREAS = listOf(
     "Central America & Mexico" to listOf("Belize", "Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama"),
     "South America" to listOf("Argentina", "Bolivia", "Brazil", "Colombia", "Ecuador", "Paraguay", "Peru", "Venezuela"),
@@ -76,7 +89,7 @@ val ORIGIN_AREAS = listOf(
 )
 
 data class Filters(
-    val search: String = "", val vibe: String? = null, val max: Int = 60, val inStock: Boolean = true,
+    val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 60, val inStock: Boolean = true,
     val trustedOnly: Boolean = false, val showArchived: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
     val includeUnknown: Boolean = true, val origins: Set<String> = emptySet(),
     val process: Map<String, String> = emptyMap(),   // value to "yes" or "no"
@@ -90,18 +103,12 @@ private fun values(bean: Bean, field: String): List<String> {
     return if (list.isNullOrEmpty()) listOf("unknown") else list
 }
 
-private fun vibeFor(label: Label?): String? {
-    val funk = label?.funk
-    val body = label?.body
-    if (funk == null || body == null || funk !in 1..5 || body !in 1..5) return null
-    return "${if (funk >= 3) "funky" else "clean"}-${if (body >= 3) "rich" else "bright"}"
-}
-
-private fun fitsVibe(label: Label?, f: Filters): Boolean {
-    if (label != null && label.hasFunk && label.funk == null && label.body != null && label.body in 1..5) {
-        return f.includeUnknown && f.vibe!!.endsWith(if (label.body >= 3) "-rich" else "-bright")
-    }
-    return vibeFor(label) == f.vibe
+/** The main flavour must be selected. With "Include possible fits" on, the second flavour also counts,
+ *  and a lot whose flavour is not stated stays in. */
+private fun fitsFlavour(label: Label?, f: Filters): Boolean {
+    if (label == null) return false
+    if (label.major == null) return f.includeUnknown
+    return label.major in f.flavours || (f.includeUnknown && label.minor in f.flavours)
 }
 
 /** skip is "origins" or "process" when counting how many beans one field would match. */
@@ -111,7 +118,7 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
     if (f.inStock && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 60 && bean.per100g > f.max) return false
-    if (f.vibe != null && !fitsVibe(bean.label, f)) return false
+    if (f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false
     if (f.roastMin > 0 || f.roastMax < 2) {
         if (bean.label?.roast == null) { if (!f.includeUnknown) return false }
         else {
@@ -139,8 +146,8 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
 fun sortBeans(beans: List<Bean>, sort: String): List<Bean> = when (sort) {
     "new" -> beans.sortedByDescending { it.firstSeen }
     "per100g" -> beans.sortedBy { it.per100g ?: 999.0 }
-    "funk" -> beans.sortedBy { it.label?.funk ?: 99 }
-    else -> beans.sortedBy { it.label?.body ?: 99 }
+    "flavour" -> beans.sortedBy { FLAVOUR_KEYS.indexOf(it.label?.major).let { i -> if (i < 0) 99 else i } }
+    else -> beans
 }
 
 // ---- roaster freshness (same rules as the activity model) ----
@@ -149,6 +156,9 @@ const val FRESH_MS = 7 * 86400000L
 
 class Source(
     val roaster: String, val lastOk: Instant?, val status: String?, val reason: String?, val nextTry: Instant?, val history: List<String>,
+    // What the phone needs to read this roaster's feed itself.
+    val url: String = "", val platform: String = "shopify", val path: String = "/coffee", val pageText: Boolean = false,
+    val types: List<String>? = null, val tagsAny: List<String>? = null, val skip: List<String> = emptyList(),
 ) {
     fun ageMs(now: Instant = Instant.now()): Long? = lastOk?.let { maxOf(0, now.toEpochMilli() - it.toEpochMilli()) }
     val upToDate get() = ageMs().let { it != null && it <= FRESH_MS }
@@ -166,7 +176,9 @@ fun parseSources(a: JSONArray?): List<Source> = a?.let { list ->
     (0 until list.length()).map {
         val o = list.getJSONObject(it)
         Source(o.optString("roaster"), instantOrNull(o.optString("last_ok")), o.optString("status").ifBlank { null },
-            o.optString("reason").ifBlank { null }, instantOrNull(o.optString("next_try")), o.strings("history"))
+            o.optString("reason").ifBlank { null }, instantOrNull(o.optString("next_try")), o.strings("history"),
+            o.optString("url").trimEnd('/'), o.optString("platform").ifBlank { "shopify" }, o.optString("path").ifBlank { "/coffee" }, o.optBoolean("page_text"),
+            if (o.isNull("types")) null else o.strings("types"), if (o.isNull("tags_any")) null else o.strings("tags_any"), o.strings("skip"))
     }
 } ?: emptyList()
 

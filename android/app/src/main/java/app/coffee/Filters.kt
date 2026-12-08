@@ -43,7 +43,7 @@ private fun roastLabel(f: Filters) = when {
 fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     val p = LocalPalette.current
     var f by remember(session) { mutableStateOf(vm.filters) }
-    val stale = vm.sources.filter { !it.upToDate }.map { it.roaster }.toSet()
+    val stale = vm.followedSources.filter { !it.upToDate }.map { it.roaster }.toSet()
     val results = vm.beans.count { matches(it, f, vm.roasters, stale) }
     val inScope = vm.beans.filter { it.roaster in vm.roasters }
     val processValues = inScope.flatMap { it.label?.process ?: emptyList() }.toSortedSet()
@@ -59,7 +59,10 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     Hairline(Modifier.padding(top = 8.dp))
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         Section("Search") { Field(f.search, { f = f.copy(search = it.take(200)) }, placeholder = "Bean, roaster, origin…") }
-        Section("Vibe") { Atlas(f.vibe, { f = f.copy(vibe = it) }) }
+        Section("Flavour") {
+            FlavourWheel(f.flavours, { f = f.copy(flavours = it) })
+            Muted(if (f.flavours.isEmpty()) "All flavours" else FLAVOURS.filter { it.key in f.flavours }.joinToString(", ") { it.name }, Modifier.fillMaxWidth(), size = 12.5f)
+        }
         Section("Price per 100g: ${if (f.max >= 60) "any" else "$${f.max}"}") {
             HairSlider(f.max.toFloat(), { f = f.copy(max = it.toInt()) }, 5f, 60f)
         }

@@ -30,7 +30,28 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import org.json.JSONObject
+
+/** New and restocked are green, sold out and gone are red, as on the Mac. */
+private fun eventTone(kind: String, p: Palette) = if (kind == "new" || kind == "restocked") p.yes else p.no
+
+/** "Manual, 2 new, 1 sold out" with each change in its color. */
+private fun runSummary(run: Run, roasters: Set<String>, p: Palette): AnnotatedString = buildAnnotatedString {
+    append("${runSource(run)}, ")
+    if (run.status == "running") { append("In progress"); return@buildAnnotatedString }
+    val changes = run.changes(roasters)
+    val parts = EVENT_LABELS.mapNotNull { (kind, label) -> changes.count { it.kind == kind }.takeIf { it > 0 }?.let { Triple(kind, it, label.lowercase()) } }
+    if (parts.isEmpty()) { append("No changes"); return@buildAnnotatedString }
+    parts.forEachIndexed { i, (kind, count, label) ->
+        if (i > 0) append(", ")
+        withStyle(SpanStyle(color = eventTone(kind, p), fontWeight = FontWeight.Bold)) { append("$count $label") }
+    }
+}
 
 private val ORDER = mapOf("suggested" to 0, "paused" to 1, "old" to 2, "ok" to 3)
 
@@ -65,7 +86,7 @@ fun ActivityScreen(vm: AppState) {
                 Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Txt(activityDay(run.startedAt), size = 15f, weight = 650)
-                        Muted("${runSource(run)}, ${if (run.status == "running") "In progress" else changeSummary(run, roasters)}", size = 12.5f)
+                        TxtA(runSummary(run, roasters, p), size = 12.5f, color = p.muted)
                     }
                     rowMark(run)?.let { mark ->
                         val tone = if (mark == "Refreshing") p.accent else p.warn
@@ -107,13 +128,14 @@ private fun LiveRun(run: JSONObject) {
 @Composable
 fun SourcePanel(vm: AppState) {
     val p = LocalPalette.current
-    val list = vm.sources.sortedWith(compareBy<Source> { ORDER[it.state] ?: 9 }.thenByDescending { it.ageMs() ?: Long.MAX_VALUE })
+    val sources = vm.followedSources
+    val list = sources.sortedWith(compareBy<Source> { ORDER[it.state] ?: 9 }.thenByDescending { it.ageMs() ?: Long.MAX_VALUE })
     if (list.isEmpty()) return
     var picked by remember { mutableStateOf(setOf<String>()) }
-    val health = healthSummary(vm.sources)
-    val share = vm.sources.count { it.upToDate && !it.locked }.toFloat() / vm.sources.size
+    val health = healthSummary(sources)
+    val share = sources.count { it.upToDate && !it.locked }.toFloat() / sources.size
     val tone = if (health.tone == "ok") p.yes else Color.hsv(share * 125f, .55f, if (p.dark) .75f else .62f)
-    val toScan = vm.sources.filter { it.locked || !it.upToDate }
+    val toScan = sources.filter { it.locked || !it.upToDate }
     val busy = vm.busy || vm.running != null
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(lerp(p.panel, tone, .09f)).border(1.dp, lerp(p.line, tone, .42f), RoundedCornerShape(6.dp)),
@@ -127,9 +149,10 @@ fun SourcePanel(vm: AppState) {
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (toScan.isNotEmpty()) Btn("Scan ${toScan.size} ${if (toScan.size == 1) "roaster" else "roasters"}", { vm.scan(null) }, enabled = !busy, primary = true)
-                if (picked.isNotEmpty()) Btn("Scan selected (${picked.size})", { vm.scan(picked.toList()); picked = emptySet() }, enabled = !busy)
+                if (toScan.isNotEmpty()) Btn("Scan ${toScan.size} ${if (toScan.size == 1) "roaster" else "roasters"}", { vm.scanFromPhone(null) }, enabled = !busy, primary = true)
+                if (picked.isNotEmpty()) Btn("Scan selected (${picked.size})", { vm.scanFromPhone(picked.toList()); picked = emptySet() }, enabled = !busy)
             }
+            if (vm.relayNote.isNotBlank()) Muted(vm.relayNote, size = 12.5f)
         }
         for (s in list) {
             Hairline()
@@ -200,10 +223,11 @@ fun RunDetail(vm: AppState, run: Run, onBack: () -> Unit) {
         for ((kind, label) in EVENT_LABELS) {
             val items = changes.filter { it.kind == kind }
             if (items.isEmpty()) continue
+            val tone = eventTone(kind, p)
             item {
-                Surface(Modifier.fillMaxWidth(), flat = true) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Eyebrow("$label, ${items.size}")
+                Surface(Modifier.fillMaxWidth(), bar = tone, flat = true) {
+                    Column(Modifier.padding(start = 19.dp, end = 16.dp, top = 14.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Eyebrow("$label, ${items.size}", color = tone)
                         for (e in items) Column(Modifier.fillMaxWidth().then(if (e.url.startsWith("http")) Modifier.tap(true) { uri.openUri(e.url) } else Modifier)) {
                             Muted(e.roaster, size = 12f)
                             Row(verticalAlignment = Alignment.CenterVertically) {

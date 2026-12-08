@@ -235,34 +235,73 @@ private fun TaskEditor(vm: AppState, task: Task, onClose: () -> Unit) {
                 ).joinToString(", "), size = 12f)
                 if (linked) { Muted("Member request: the text is read only.", size = 12.5f); Heading(task.title, size = 22f) }
                 else Field(title, { title = it.replace("\n", " ") }, plain = true, size = 22f, weight = 650, font = HeadFont, singleLine = false, transform = TagTransform(), placeholder = "Title")
-                task.raw.optJSONObject("progress")?.let { pr ->
-                    val total = pr.optInt("total"); val done = pr.optInt("done")
-                    if (total > 0) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Row { Eyebrow("Plan", Modifier.weight(1f)); Txt("$done of $total steps", size = 12.5f, weight = 700) }
-                        Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.text.copy(alpha = .09f))) { Box(Modifier.fillMaxWidth(done.toFloat() / total).height(6.dp).background(p.yes)) }
+                // The two parts the Mac shows: Tasks (the steps of the task's plan) and Notes.
+                val steps = planSteps(task.raw.optString("plan"))
+                if (steps.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val ticked = steps.count { it.done }
+                    Row(verticalAlignment = Alignment.CenterVertically) { Eyebrow("Tasks", Modifier.weight(1f)); Txt("$ticked of ${steps.size}", size = 12.5f, weight = 700) }
+                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(p.text.copy(alpha = .09f))) { Box(Modifier.fillMaxWidth(ticked.toFloat() / steps.size).height(6.dp).background(p.yes)) }
+                    steps.forEachIndexed { i, step ->
+                        Row(
+                            Modifier.fillMaxWidth().then(if (linked) Modifier else Modifier.tap(true) {
+                                val next = steps.mapIndexed { j, s -> if (j == i) Step(!s.done, s.text) else s }
+                                vm.editTask(task.id, JSONObject().put("plan", writeSteps(task.raw.optString("plan"), next)))
+                            }).padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Check(step.done, 20.dp); Spacer(Modifier.width(10.dp))
+                            Txt(step.text, Modifier.weight(1f), size = 15f, color = if (step.done) p.muted else p.text, strike = step.done, lineHeight = 22f)
+                        }
                     }
                 }
-                if (!linked) Row(verticalAlignment = Alignment.CenterVertically) {
-                    Eyebrow("Details", Modifier.weight(1f))
-                    Btn(if (editing) "Done editing" else "Edit", { editing = !editing }, Modifier.height(34.dp))
+                if (steps.isNotEmpty() || !linked) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Eyebrow("Notes", Modifier.weight(1f))
+                    if (!linked) Btn(if (editing) "Done editing" else "Edit", { editing = !editing }, Modifier.height(34.dp))
                 }
-                if (editing && !linked) Field(body, { body = it }, plain = true, size = 15.5f, singleLine = false, minLines = 6, placeholder = "Details. Use - [ ] for steps.", transform = TagTransform())
+                if (editing && !linked) Field(body, { body = it }, plain = true, size = 15.5f, singleLine = false, minLines = 6, placeholder = "Notes", transform = TagTransform())
                 else if (body.isNotBlank()) Markdown(body, onToggle = if (linked) null else { line -> body = toggleLine(body, line) })
-                else Muted("No details.", size = 13.5f)
-                val plan = task.raw.optString("plan")
-                if (plan.isNotBlank()) {
-                    var showPlan by remember(task.id) { mutableStateOf(false) }
-                    Hairline()
-                    Row(Modifier.fillMaxWidth().tap(true) { showPlan = !showPlan }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Eyebrow(if (showPlan) "Plan" else "Show plan", Modifier.weight(1f)); Glyph(if (showPlan) Icons.Down else Icons.Forward, p.muted, 16.dp)
-                    }
-                    if (showPlan) Markdown(plan, onToggle = null)
-                }
+                else Muted("No notes.", size = 13.5f)
                 Spacer(Modifier.height(40.dp))
             }
         }
         Confirm(confirmDelete, "Delete this task?", "Delete", { vm.deleteTask(task.id); confirmDelete = false; onClose() }, { confirmDelete = false })
     }
+}
+
+class Step(val done: Boolean, val text: String)
+
+private val ITEM = Regex("^(\\s*)([-*]|\\d+[.)])\\s+(?:\\[([ xX])]\\s*)?(.*)$")
+private val STEPS_HEADING = Regex("^#{1,6}\\s+steps\\b", RegexOption.IGNORE_CASE)
+private val ANY_HEADING = Regex("^#{1,6}\\s")
+
+/** Where the steps are in the plan's lines: under its "Steps" heading (the whole text if it has none). */
+private fun stepRange(lines: List<String>): Pair<Int, Int> {
+    val start = lines.indexOfFirst { STEPS_HEADING.containsMatchIn(it) }
+    if (start < 0) return 0 to lines.size
+    val end = lines.drop(start + 1).indexOfFirst { ANY_HEADING.containsMatchIn(it) }
+    return start + 1 to if (end < 0) lines.size else start + 1 + end
+}
+
+/** The steps of a plan. A step is done when it is written "- [x]"; "-", "*" and "- [ ]" are open steps. */
+fun planSteps(plan: String): List<Step> {
+    val lines = plan.split("\n")
+    val (from, to) = stepRange(lines)
+    return lines.subList(from, to).mapNotNull { ITEM.find(it) }.filter { it.groupValues[4].isNotBlank() }
+        .map { Step(it.groupValues[3].isNotEmpty() && it.groupValues[3] != " ", it.groupValues[4].trim()) }
+}
+
+/** The plan text with its Steps section replaced by these steps; the rest of the plan stays. */
+fun writeSteps(plan: String, steps: List<Step>): String {
+    val lines = plan.split("\n")
+    val block = steps.map { "- [${if (it.done) "x" else " "}] ${it.text}" }
+    if (lines.any { STEPS_HEADING.containsMatchIn(it) }) {
+        val (from, to) = stepRange(lines)
+        val after = lines.drop(to)
+        return (lines.take(from) + block + (if (after.isNotEmpty()) listOf("") else emptyList()) + after).joinToString("\n").trimEnd() + "\n"
+    }
+    val rest = lines.filter { !ITEM.containsMatchIn(it) }.joinToString("\n").trim()
+    if (block.isEmpty()) return if (rest.isNotEmpty()) "$rest\n" else ""
+    return (if (rest.isNotEmpty()) "$rest\n\n" else "") + "## Steps\n" + block.joinToString("\n") + "\n"
 }
 
 private fun toggleLine(text: String, index: Int): String {

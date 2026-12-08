@@ -49,11 +49,11 @@ fun Pulse(color: Color, size: Dp = 10.dp, animate: Boolean = true) {
 @Composable
 fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit) {
     val p = LocalPalette.current
-    val stale = vm.sources.filter { !it.upToDate }.associateBy { it.roaster }
+    val stale = vm.followedSources.filter { !it.upToDate }.associateBy { it.roaster }
     val staleNames = stale.keys
     val shown = sortBeans(vm.beans.filter { matches(it, vm.filters, vm.roasters, staleNames) }, vm.filters.sort)
     val byId = vm.beans.associateBy { it.id }
-    val health = healthSummary(vm.sources)
+    val health = healthSummary(vm.followedSources)
     val archived = vm.beans.count { it.archived && it.roaster in vm.roasters }
     LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {

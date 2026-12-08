@@ -32,6 +32,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.core.Animatable
@@ -81,6 +83,16 @@ private val TABS = listOf(
 )
 private val NAMES = listOf("Browse", "Wish list", "Activity", "Backlog")
 
+/** Heartbeat for the link to the Mac: a pulsing green dot while it answers, red when it does not. */
+@Composable
+private fun MacDot(vm: AppState) {
+    val p = LocalPalette.current
+    val state = when { vm.offline -> "Mac out of reach"; vm.loaded -> "Connected to the Mac"; else -> "Connecting to the Mac" }
+    Box(Modifier.padding(end = 6.dp).semantics { contentDescription = state }) {
+        Pulse(if (vm.offline) p.no else if (vm.loaded) p.yes else p.muted, 8.dp, animate = vm.loaded && !vm.offline)
+    }
+}
+
 @Composable
 private fun Main(vm: AppState) {
     val p = LocalPalette.current
@@ -103,7 +115,7 @@ private fun Main(vm: AppState) {
     }
     BackHandler(settings) { settings = false }
     BackHandler(tab != 0 && !settings) { tab = 0 }
-    val alert = healthSummary(vm.sources).tone != "ok"
+    val alert = healthSummary(vm.followedSources).tone != "ok"
 
     CompositionLocalProvider(LocalFlight provides { from -> nextFlight++; flights = flights + (nextFlight to from) }) {
     Box(Modifier.fillMaxSize()) {
@@ -113,6 +125,7 @@ private fun Main(vm: AppState) {
                 Row(Modifier.statusBarsPadding().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (settings) IconBtn(Icons.Back, "Back", { settings = false })
                     Heading(if (settings) "Settings" else TABS[tab].title, Modifier.weight(1f).padding(start = if (settings) 4.dp else 0.dp), size = 23f)
+                    MacDot(vm)
                     IconBtn(Icons.Gear, "Settings", { settings = !settings }, boxed = true, tint = if (settings) p.accent else p.muted, size = 40.dp, iconSize = 21.dp)
                 }
                 Hairline()

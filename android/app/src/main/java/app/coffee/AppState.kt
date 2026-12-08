@@ -39,6 +39,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var allRoasters by mutableStateOf<List<String>>(emptyList())
     var sources by mutableStateOf<List<Source>>(emptyList())
     var runs by mutableStateOf<List<Run>>(emptyList())
+    /** Out of date warnings and scans only concern the roasters the user follows. */
+    val followedSources get() = sources.filter { it.roaster in roasters }
     var running by mutableStateOf<JSONObject?>(null)
     var replacements by mutableStateOf<List<Replacement>>(emptyList())
     var tasks by mutableStateOf<List<Task>>(emptyList())
@@ -51,6 +53,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var offline by mutableStateOf(false)
     var message by mutableStateOf<String?>(null)
     var busy by mutableStateOf(false)
+    var relayNote by mutableStateOf("")      // progress and result of a scan done by this phone
     var pending by mutableIntStateOf(outbox.ops.size)     // changes waiting for the Mac
     private var poll: Job? = null
     private var foreground = false
@@ -325,6 +328,44 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun scan(names: List<String>?) = act {
         val body = JSONObject().put("limit", 10).put("roasters", if (names == null) "stale" else JSONArray(names))
         applyUpdate(api.obj("/api/update", "POST", body))
+    }
+
+    /**
+     * Reads the roasters' feeds on this phone's own connection, one store at a time, and hands them to the Mac,
+     * which scans and labels them without touching the stores. names = null means the out of date ones.
+     * A refusal (such as a 429) stops the run; the roasters already read are still sent.
+     */
+    fun scanFromPhone(names: List<String>?) = act {
+        val list = followedSources.filter { if (names == null) it.locked || !it.upToDate else it.roaster in names }
+        if (list.isEmpty()) return@act
+        val pages = JSONObject()
+        val done = JSONArray()
+        val failed = JSONObject()
+        var failedName: String? = null
+        var reason = ""
+        try {
+            for ((i, source) in list.withIndex()) {
+                relayNote = "Reading ${source.roaster} (${i + 1} of ${list.size})"
+                try {
+                    readFeed(source) { delay(it) }.forEach { (url, text) -> pages.put(url, text) }
+                    done.put(source.roaster)
+                } catch (e: FeedError) {
+                    failedName = source.roaster
+                    failed.put(source.url, if (e.status == 0) 503 else e.status)
+                    reason = if (e.status == 429) "rate limited" else e.message ?: ""
+                    break
+                }
+                delay(RELAY_PAUSE_MS)
+            }
+            if (done.length() == 0 && failedName == null) { relayNote = ""; return@act }
+            relayNote = "Sending to the Mac"
+            val body = JSONObject().put("pages", pages).put("done", done).put("failed", failed).put("failed_name", failedName ?: JSONObject.NULL)
+            applyUpdate(api.obj("/api/feeds", "POST", body))
+            relayNote = if (failedName != null) "Stopped at $failedName, $reason. ${done.length()} sent to the Mac." else "${done.length()} sent to the Mac, which will scan them shortly."
+        } catch (e: ApiException) {
+            relayNote = ""
+            throw e
+        }
     }
 
     // ---- settings ----

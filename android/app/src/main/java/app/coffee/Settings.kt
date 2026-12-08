@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,10 +27,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 
+private val ROW_HEIGHT = 60.dp
+
 @Composable
 private fun Row2(label: String, value: String? = null, onClick: () -> Unit) {
     val p = LocalPalette.current
-    Row(Modifier.fillMaxWidth().tap(true, onClick).padding(horizontal = 20.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).tap(true, onClick).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(label, Modifier.weight(1f), size = 15.5f)
         if (value != null) Txt(value, size = 14f, color = p.muted)
         Spacer(Modifier.width(8.dp))
@@ -50,8 +53,7 @@ fun SettingsScreen(vm: AppState, askNotifications: () -> Unit) {
                 Hairline(Modifier.padding(horizontal = 20.dp))
                 Row2("Roasters", "${vm.roasters.size} of ${vm.allRoasters.size}") { page = "roasters" }
                 Hairline(Modifier.padding(horizontal = 20.dp))
-                Hairline(Modifier.padding(horizontal = 20.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Txt("Notifications", size = 15.5f); Muted("New beans and new app versions", size = 12.5f) }
                     Toggle(vm.notifications) { on -> vm.chooseNotifications(on); if (on) askNotifications() }
                 }
