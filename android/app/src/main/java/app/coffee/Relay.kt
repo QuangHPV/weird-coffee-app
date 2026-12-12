@@ -69,11 +69,23 @@ suspend fun readFeed(source: Source, wait: suspend (Long) -> Unit): Map<String, 
         val url = "${source.url}${source.path}?format=json-pretty"
         return mapOf(url to get(url))
     }
+    if (source.platform == "wix") {
+        // No feed: the store sitemap, then each product page's JSON-LD (the Mac reads only that).
+        val sitemap = "${source.url}/store-products-sitemap.xml"
+        val found = LinkedHashMap<String, String>()
+        found[sitemap] = get(sitemap)
+        val ld = Regex("<script type=\"application/ld\\+json\"[^>]*>[\\s\\S]*?</script>")
+        for (loc in Regex("<loc>([^<]+)</loc>").findAll(found.getValue(sitemap)).map { it.groupValues[1] }.toList()) {
+            wait(RELAY_PAUSE_MS)
+            found[loc] = ld.findAll(get(loc)).joinToString("\n") { it.value }
+        }
+        return found
+    }
     val pages = LinkedHashMap<String, String>()
     val all = mutableListOf<JSONObject>()
     var page = 1
     while (true) {
-        val url = "${source.url}/products.json?limit=250&page=$page"
+        val url = "${source.url}${source.collection}/products.json?limit=250&page=$page"
         val products = runCatching { JSONObject(get(url)).getJSONArray("products") }.getOrElse {
             if (it is FeedError) throw it else throw FeedError("No product list")
         }

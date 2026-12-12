@@ -173,6 +173,7 @@ class Source(
     // What the phone needs to read this roaster's feed itself.
     val url: String = "", val platform: String = "shopify", val path: String = "/coffee", val pageText: Boolean = false,
     val types: List<String>? = null, val tagsAny: List<String>? = null, val skip: List<String> = emptyList(),
+    val collection: String = "",
 ) {
     fun ageMs(now: Instant = Instant.now()): Long? = lastOk?.let { maxOf(0, now.toEpochMilli() - it.toEpochMilli()) }
     val upToDate get() = ageMs().let { it != null && it <= FRESH_MS }
@@ -192,7 +193,7 @@ fun parseSources(a: JSONArray?): List<Source> = a?.let { list ->
         Source(o.optString("roaster"), instantOrNull(o.optString("last_ok")), o.optString("status").ifBlank { null },
             o.optString("reason").ifBlank { null }, instantOrNull(o.optString("next_try")), o.strings("history"),
             o.optString("url").trimEnd('/'), o.optString("platform").ifBlank { "shopify" }, o.optString("path").ifBlank { "/coffee" }, o.optBoolean("page_text"),
-            if (o.isNull("types")) null else o.strings("types"), if (o.isNull("tags_any")) null else o.strings("tags_any"), o.strings("skip"))
+            if (o.isNull("types")) null else o.strings("types"), if (o.isNull("tags_any")) null else o.strings("tags_any"), o.strings("skip"), o.optString("collection"))
     }
 } ?: emptyList()
 
