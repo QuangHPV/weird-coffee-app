@@ -186,12 +186,21 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
     // ---- connect ----
 
-    fun connect(host: String, code: String, name: String, onDone: (String?) -> Unit) {
+    fun connect(host: String, code: String, name: String, others: List<String> = emptyList(), onDone: (String?) -> Unit) {
         viewModelScope.launch {
             try {
-                val cleanHost = host.trim().let { if (':' in it) it else "$it:8000" }
-                val token = api.pair(cleanHost, code, name)
-                settings.host = cleanHost
+                val addresses = (listOf(host) + others).map { it.trim().let { a -> if (':' in a) a else "$a:8000" } }
+                // The first address that answers is used; the rest are kept for later.
+                var token: String? = null
+                var found = addresses.first()
+                var failure: ApiException? = null
+                for (address in addresses) {
+                    try { token = api.pair(address, code, name); found = address; break }
+                    catch (e: ApiException) { failure = e; if (e.status != 0) throw e }
+                }
+                if (token == null) throw failure!!
+                settings.host = found
+                settings.others = addresses - found
                 settings.token = token
                 connected = true
                 foreground = true

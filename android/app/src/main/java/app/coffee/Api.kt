@@ -17,6 +17,15 @@ class Settings(context: Context) {
     var host: String
         get() = prefs.getString("host", "") ?: ""
         set(value) = prefs.edit().putString("host", value.trim()).apply()
+    /** Other addresses for the same Mac (ZeroTier), tried when the main one does not answer. */
+    var others: List<String>
+        get() = (prefs.getString("others", "") ?: "").split(",").filter { it.isNotBlank() }
+        set(value) = prefs.edit().putString("others", value.joinToString(",")).apply()
+    /** An address that answered becomes the main one; the old main one goes to the others. */
+    fun promote(address: String) {
+        others = (others - address) + host
+        host = address
+    }
     var token: String
         get() = prefs.getString("token", "") ?: ""
         set(value) = prefs.edit().putString("token", value).apply()
@@ -46,7 +55,23 @@ class Settings(context: Context) {
 
 /** Talks to the coffee server on the Mac. Every call returns parsed JSON or throws ApiException. */
 class Api(private val settings: Settings) {
-    suspend fun call(path: String, method: String = "GET", body: JSONObject? = null, host: String = settings.host, token: String = settings.token): Any =
+    suspend fun call(path: String, method: String = "GET", body: JSONObject? = null, host: String = settings.host, token: String = settings.token): Any {
+        try {
+            return request(path, method, body, host, token)
+        } catch (e: ApiException) {
+            if (e.status != 0 || host != settings.host) throw e   // the Mac answered, or this is a pairing
+            for (other in settings.others) {
+                try {
+                    val reply = request(path, method, body, other, token)
+                    settings.promote(other)
+                    return reply
+                } catch (f: ApiException) { if (f.status != 0) throw f }
+            }
+            throw e
+        }
+    }
+
+    private suspend fun request(path: String, method: String, body: JSONObject?, host: String, token: String): Any =
         withContext(Dispatchers.IO) {
             try {
                 val conn = URL("http://$host$path").openConnection() as HttpURLConnection
@@ -72,7 +97,7 @@ class Api(private val settings: Settings) {
             } catch (e: ApiException) {
                 throw e
             } catch (e: Exception) {
-                throw ApiException("Can't reach the Mac. Is it awake and on the same Wi-Fi?")
+                throw ApiException("Can't reach the Mac. Is it awake, and is the phone on its Wi-Fi or ZeroTier?")
             }
         }
 

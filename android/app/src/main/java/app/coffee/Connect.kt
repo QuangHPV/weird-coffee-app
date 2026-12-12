@@ -45,16 +45,16 @@ fun ConnectScreen(vm: AppState) {
     var working by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
 
-    fun pair(h: String, c: String) {
+    fun pair(h: String, c: String, others: List<String> = emptyList()) {
         working = true; error = null
-        vm.connect(h, c, name) { message -> working = false; error = message }
+        vm.connect(h, c, name, others) { message -> working = false; error = message }
     }
     val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
         val text = result.contents ?: return@rememberLauncherForActivityResult
         val link = Uri.parse(text)
         val scannedHost = link.getQueryParameter("host")
         val scannedCode = link.getQueryParameter("code")
-        if (link.scheme == "anothercup" && scannedHost != null && scannedCode != null) { host = scannedHost; code = scannedCode; pair(scannedHost, scannedCode) }
+        if (link.scheme == "anothercup" && scannedHost != null && scannedCode != null) { host = scannedHost; code = scannedCode; pair(scannedHost, scannedCode, link.getQueryParameters("alt")) }
         else error = "That is not an Another Cup code."
     }
 
