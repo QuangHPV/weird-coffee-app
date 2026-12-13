@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -51,16 +53,23 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit
     val p = LocalPalette.current
     val stale = vm.followedSources.filter { !it.upToDate }.associateBy { it.roaster }
     val staleNames = stale.keys
-    val shown = sortBeans(vm.beans.filter { matches(it, vm.filters, vm.roasters, staleNames) }, vm.filters.sort)
+    val matched = sortBeans(vm.beans.filter { matches(it, vm.filters, vm.roasters, staleNames) }, vm.filters.sort)
+    val focused = vm.beans.firstOrNull { it.id == vm.focusId }
+    val shown = if (focused == null || focused in matched) matched else listOf(focused) + matched
     val byId = vm.beans.associateBy { it.id }
     val health = healthSummary(vm.followedSources)
     val archived = vm.beans.count { it.archived && it.roaster in vm.roasters }
-    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(vm.focusId) {
+        val at = shown.indexOfFirst { it.id == vm.focusId }
+        if (at >= 0) listState.scrollToItem(1 + (if (health.tone != "ok") 1 else 0) + vm.replacements.size + at)
+    }
+    LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt("${shown.size} ${if (shown.size == 1) "bean" else "beans"}", size = 15f, weight = 700)
                 Spacer(Modifier.width(12.dp))
-                Chip("Archived", if (vm.filters.showArchived) "on" else "", { vm.filters = vm.filters.copy(showArchived = !vm.filters.showArchived) }, count = archived.toString())
+                Chip("Archived", if (vm.filters.showArchived) "on" else "", { vm.filters = vm.filters.copy(showArchived = !vm.filters.showArchived); vm.focusId = null }, count = archived.toString())
                 Spacer(Modifier.weight(1f))
                 IconBtn(Icons.Filters, if (vm.filters.custom) "Open filters, custom selection active" else "Open filters", openFilters, boxed = true,
                     tint = if (vm.filters.custom) p.accent else p.muted, size = 40.dp, badge = vm.filters.custom)
@@ -83,6 +92,7 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit
             BeanCard(
                 bean, bean.id in vm.ranking, stale[bean.roaster], bean.roaster in staleNames, true,
                 { vm.toggleWish(bean) }, { vm.setArchived(bean, !bean.archived) },
+                if (bean.id == vm.focusId) Modifier.border(2.dp, p.accent, RoundedCornerShape(6.dp)) else Modifier,
             )
         }
         if (shown.isEmpty()) item {

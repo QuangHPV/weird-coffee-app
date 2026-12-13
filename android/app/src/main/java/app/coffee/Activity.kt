@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalUriHandler
@@ -125,17 +128,21 @@ private fun LiveRun(run: JSONObject) {
 }
 
 /** One row per roaster: a dot for its state, a strip of recent results, its age, and a tick to pick it for a scan. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SourcePanel(vm: AppState) {
     val p = LocalPalette.current
     val sources = vm.followedSources
-    val list = sources.sortedWith(compareBy<Source> { ORDER[it.state] ?: 9 }.thenByDescending { it.ageMs() ?: Long.MAX_VALUE })
+    val stale = sources.filter { it.locked || !it.upToDate }
+    val choice = vm.scanChoice.ifEmpty { if (stale.isNotEmpty()) "stale" else "mine" }
+    var picked by remember { mutableStateOf(setOf<String>()) }   // the custom selection
+    val chosen = when (choice) { "stale" -> stale; "mine" -> sources; "all" -> vm.sources; else -> vm.sources.filter { it.roaster in picked } }.map { it.roaster }.toSet()
+    // "All" and "Custom" list every roaster, the other choices the followed ones.
+    val list = (if (choice == "all" || choice == "custom") vm.sources else sources).sortedWith(compareBy<Source> { ORDER[it.state] ?: 9 }.thenByDescending { it.ageMs() ?: Long.MAX_VALUE })
     if (list.isEmpty()) return
-    var picked by remember { mutableStateOf(setOf<String>()) }
     val health = healthSummary(sources)
     val share = sources.count { it.upToDate && !it.locked }.toFloat() / sources.size
     val tone = if (health.tone == "ok") p.yes else Color.hsv(share * 125f, .55f, if (p.dark) .75f else .62f)
-    val toScan = sources.filter { it.locked || !it.upToDate }
     val busy = vm.busy || vm.running != null
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(lerp(p.panel, tone, .09f)).border(1.dp, lerp(p.line, tone, .42f), RoundedCornerShape(6.dp)),
@@ -148,19 +155,21 @@ fun SourcePanel(vm: AppState) {
                     if (health.detail.isNotBlank()) Muted(health.detail, size = 12.5f)
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (toScan.isNotEmpty()) Btn("Scan ${toScan.size} ${if (toScan.size == 1) "roaster" else "roasters"}", { vm.scanFromPhone(null) }, enabled = !busy, primary = true)
-                if (picked.isNotEmpty()) Btn("Scan selected (${picked.size})", { vm.scanFromPhone(picked.toList()); picked = emptySet() }, enabled = !busy)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((key, label) in listOf("stale" to "Out of date (${stale.size})", "mine" to "My roasters (${sources.size})", "all" to "All roasters (${vm.sources.size})", "custom" to "Custom")) {
+                    Chip(label, if (choice == key) "on" else "", { if (key == "custom" && choice != key) picked = chosen; vm.chooseScan(key) })
+                }
             }
+            Btn("Scan ${chosen.size} ${if (chosen.size == 1) "roaster" else "roasters"}", { vm.scanFromPhone(chosen.toList()) }, enabled = !busy && chosen.isNotEmpty(), primary = true)
             if (vm.relayNote.isNotBlank()) Muted(vm.relayNote, size = 12.5f)
         }
         for (s in list) {
             Hairline()
             val dot = when (s.state) { "suggested" -> p.ready; "paused" -> p.no; "old" -> p.warn; else -> p.yes }
-            val on = s.roaster in picked
+            val on = s.roaster in chosen
             Row(
                 Modifier.fillMaxWidth().background(if (on) p.accent.copy(alpha = .09f) else Color.Transparent)
-                    .tap(!busy) { picked = if (on) picked - s.roaster else picked + s.roaster }.padding(horizontal = 16.dp, vertical = 11.dp),
+                    .alpha(if (on) 1f else .5f).tap(!busy) { picked = if (on) chosen - s.roaster else chosen + s.roaster; vm.chooseScan("custom") }.padding(horizontal = 16.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Check(on, 18.dp)

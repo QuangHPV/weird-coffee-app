@@ -3,6 +3,7 @@ package app.coffee
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.view.ViewGroup
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -40,7 +41,16 @@ fun FarmsScreen(vm: AppState) {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(p.bg.toArgb())
                     settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true    // remembers the pin shape
+                    settings.domStorageEnabled = true    // remembers the pin shape and theme
+                    val web = this
+                    addJavascriptInterface(object {
+                        @JavascriptInterface fun takeLot(): String = (vm.mapLot ?: "").also { vm.mapLot = null }
+                        @JavascriptInterface fun openLot(id: String): Boolean {
+                            if (vm.beans.none { it.id == id && it.roaster in vm.roasters }) return false
+                            web.post { vm.openLot(id) }   // the screen changes on the main thread
+                            return true
+                        }
+                    }, "app")
                     webViewClient = object : WebViewClient() {
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                             if (request.url.host != HOST) return null

@@ -33,6 +33,11 @@ private fun rect(x: Number, y: Number, w: Number, h: Number, r: Number = 1.5): S
 }
 
 object Icons {
+    val MapPin = icon("mapPin", "M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0", circle(12, 10, 3))
+    val BrewFilter = icon("brewFilter", "M4 4h16l-6 8v5h-4v-5z", "M7 21h10")
+    val BrewEspresso = icon("brewEspresso", "M4 9h13v4a6 6 0 0 1-6 6h-1a6 6 0 0 1-6-6z", "M17 11h1a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3")
+    val BrewIce = icon("brewIce", "M5 4h14l-2 17H7z", "m8.5 11 4-1 1 4-4 1z")
+    val BrewMoka = icon("brewMoka", "M8 3h8l-2 8h-4zM10 13h4l2 8H8zM9 12h6M16 5l4 1-3 5")
     val Heart = icon("heart", "M20.6 5.7a5.3 5.3 0 0 0-7.5 0L12 6.8l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.6-7.8a5.3 5.3 0 0 0 0-7.5Z", width = 1.65f)
     val HeartFilled = icon("heartFilled", "M20.6 5.7a5.3 5.3 0 0 0-7.5 0L12 6.8l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.6-7.8a5.3 5.3 0 0 0 0-7.5Z", fill = true, width = 1.65f)
     val Archive = icon("archive", rect(2, 3, 20, 5, 1), "M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8m-10 4h4")

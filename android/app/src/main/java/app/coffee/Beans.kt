@@ -46,6 +46,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.graphics.drawscope.translate
@@ -53,6 +55,9 @@ import androidx.compose.ui.text.drawText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+
+/** Opens a lot's pin on the Farms map. */
+val LocalShowOnMap = androidx.compose.runtime.staticCompositionLocalOf<(String) -> Unit> { {} }
 
 /** "not stated": a dashed pill, so it is not mistaken for a wide range. */
 @Composable
@@ -183,6 +188,8 @@ fun BeanCard(
                             size = 17f, weight = 600, font = HeadFont, lineHeight = 22f,
                         )
                     }
+                    val show = LocalShowOnMap.current
+                    if (bean.onMap) IconBtn(Icons.MapPin, "Show on map: ${bean.title}", { show(bean.id) }, size = 38.dp, iconSize = 19.dp)
                     IconBtn(
                         if (saved) Icons.HeartFilled else Icons.Heart, if (saved) "Remove from Wish list: ${bean.title}" else "Add to Wish list: ${bean.title}",
                         { if (!saved) fly(heartAt); onHeart() },
@@ -202,7 +209,7 @@ fun BeanCard(
                     Column(Modifier.weight(1f)) {
                         Txt(if (bean.price == null) "Price unavailable" else "$%.2f".format(bean.price), size = 19f, weight = 700)
                         if (bean.price != null) Muted(
-                            (bean.grams?.let { "%.0fg".format(it) } ?: "?g") + (bean.per100g?.let { ", $%.2f / 100g".format(it) } ?: ""), size = 12f,
+                            (bean.grams?.let { "%.0fg".format(it) } ?: "?g") + (bean.per100g?.let { ", $%.2f / 200g".format(per200(it)) } ?: ""), size = 12f,
                         )
                     }
                     if (bean.soldOut) Txt(
@@ -220,7 +227,16 @@ fun BeanCard(
                         else if (roast > 0) TasteMeter("light", "dark", 3, roast, l.roastRange?.map { ROAST_LEVELS.indexOf(it) + 1 }, l.whyRoast, "Roast", roastDot, ROAST_LEVELS)
                     } else Muted("Not labelled")
                 }
-                firstSeen(bean.firstSeen)?.let { Muted("First seen $it", size = 11f) }
+                val brews = brewKeys(l)
+                if (brews.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    for (brew in BREWS) if (brew.key in brews) Box(Modifier.semantics { contentDescription = "Good for ${brew.name.lowercase()}" }) { Glyph(brew.icon, p.muted, 17.dp) }
+                }
+                firstSeen(bean.firstSeen)?.let {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (bean.isNew) Txt("New", Modifier.background(p.yes, RoundedCornerShape(3.dp)).padding(horizontal = 7.dp, vertical = 1.dp), size = 11f, weight = 700, color = p.panel)
+                        Muted("First seen $it", size = 11f)
+                    }
+                }
             }
         }
     }

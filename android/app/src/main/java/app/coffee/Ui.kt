@@ -173,7 +173,7 @@ fun Btn(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, prima
 
 /** A small outlined pill button for filters. mode is "on" (selected), "yes", "no" or "" (off). */
 @Composable
-fun Chip(label: String, mode: String, onClick: () -> Unit, modifier: Modifier = Modifier, count: String? = null) {
+fun Chip(label: String, mode: String, onClick: () -> Unit, modifier: Modifier = Modifier, count: String? = null, icon: ImageVector? = null) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(3.dp)
     val color = when (mode) { "yes" -> p.yes; "no" -> p.no; "on" -> p.accent; else -> p.text }
@@ -183,6 +183,7 @@ fun Chip(label: String, mode: String, onClick: () -> Unit, modifier: Modifier = 
             .tap(true, onClick).padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) { Glyph(icon, color, 15.dp); Spacer(Modifier.width(6.dp)) }
         Txt(label, size = 12.5f, weight = 550, color = color, strike = mode == "no", maxLines = 1)
         if (count != null) { Spacer(Modifier.width(6.dp)); Txt(count, size = 11.5f, weight = 700, color = if (mode.isEmpty()) p.muted else color) }
     }

@@ -1,6 +1,12 @@
 package app.coffee
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -37,6 +43,53 @@ private fun roastLabel(f: Filters) = when {
     else -> "${ROAST_LEVELS[f.roastMin].replaceFirstChar { it.uppercase() }} to ${ROAST_LEVELS[f.roastMax].replaceFirstChar { it.uppercase() }}"
 }
 
+/** The process expression: tap a name to take it out, tap AND or OR to switch it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExprBox(expr: List<String>, onChange: (List<String>) -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(4.dp)
+    FlowRow(
+        Modifier.fillMaxWidth().clip(shape).background(p.bg).border(1.dp, p.line, shape).padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val cell = Modifier.height(34.dp).wrapContentHeight()
+        if (expr.isEmpty()) Txt("Any process", cell, size = 13f, color = p.muted)
+        expr.forEachIndexed { i, token ->
+            when (token) {
+                "(", ")" -> Txt(token, cell, size = 20f)
+                "not" -> Txt("NOT", cell, size = 12f, weight = 800, color = p.no)
+                "and", "or" -> Txt(token.uppercase(), cell.tap { onChange(expr.toMutableList().also { it[i] = if (token == "and") "or" else "and" }) }.padding(horizontal = 4.dp), size = 12f, weight = 800)
+                else -> Txt(token, Modifier.clip(shape).background(p.accent).tap { onChange(dropTerm(expr, i)) }.then(cell).padding(horizontal = 10.dp), size = 13f, weight = 600, color = p.onAccent)
+            }
+        }
+    }
+}
+
+/** The expression's own keyboard; the process chips below it are the other half. */
+@Composable
+private fun ExprKeys(expr: List<String>, onChange: (List<String>) -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(4.dp)
+    val ends = isTerm(expr.lastOrNull())
+    val joined = expr.lastOrNull().let { it == "and" || it == "or" }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((key, text) in listOf("and" to "AND", "or" to "OR", "not" to "NOT", "(" to "(", ")" to ")", "back" to "⌫", "clear" to "✕")) {
+            val on = when (key) {
+                "and", "or" -> ends || joined
+                ")" -> ends && openBrackets(expr) > 0
+                "back", "clear" -> expr.isNotEmpty()
+                else -> true
+            }
+            Box(
+                Modifier.weight(1f).height(44.dp).alpha(if (on) 1f else .35f).clip(shape).border(1.dp, p.line, shape)
+                    .tap(on) { onChange(when (key) { "back" -> expr.dropLast(1); "clear" -> emptyList(); else -> typeExpr(expr, key) }) },
+                contentAlignment = Alignment.Center,
+            ) { Txt(text, size = 12.5f, weight = 700) }
+        }
+    }
+}
+
 /** The filter sheet: changes count only after Apply. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -46,7 +99,7 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     val stale = vm.followedSources.filter { !it.upToDate }.map { it.roaster }.toSet()
     val results = vm.beans.count { matches(it, f, vm.roasters, stale) }
     val inScope = vm.beans.filter { it.roaster in vm.roasters }
-    val processValues = inScope.flatMap { it.label?.process ?: emptyList() }.toSortedSet()
+    val processValues = inScope.flatMap { it.label?.process?.ifEmpty { null } ?: listOf("unknown") }.toSortedSet()
     val left = inScope.flatMap { it.label?.origins ?: emptyList() }.toMutableSet()
     val groups = ORIGIN_AREAS.map { (name, list) -> name to list.filter { left.remove(it) } }.filter { it.second.isNotEmpty() } +
         (if (left.isNotEmpty()) listOf("Other origins" to left.sorted()) else emptyList())
@@ -66,8 +119,8 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
             Muted(if (names.isEmpty()) "All flavours" else names.joinToString(", "), Modifier.fillMaxWidth(), size = 12.5f)
             CheckRow("Match second flavour", f.includeMinor, { f = f.copy(includeMinor = it) })
         }
-        Section("Price per 100g: ${if (f.max >= 60) "any" else "$${f.max}"}") {
-            HairSlider(f.max.toFloat(), { f = f.copy(max = it.toInt()) }, 5f, 60f)
+        Section("Price per 200g: ${if (f.max >= 120) "any" else "$${f.max}"}") {
+            HairSlider(f.max.toFloat(), { f = f.copy(max = it.toInt()) }, 10f, 120f)
         }
         Column(Modifier.padding(top = 10.dp)) {
             CheckRow("In stock only", f.inStock, { f = f.copy(inStock = it) })
@@ -79,14 +132,30 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
             Muted(roastLabel(f), Modifier.fillMaxWidth(), size = 12.5f)
             CheckRow("Include possible fits", f.includeUnknown, { f = f.copy(includeUnknown = it) })
         }
+        Section("Brew") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (brew in BREWS) Chip(brew.name, if (brew.key in f.brews) "on" else "", {
+                    f = f.copy(brews = if (brew.key in f.brews) f.brews - brew.key else f.brews + brew.key)
+                }, icon = brew.icon)
+            }
+        }
         Section("Process") {
+            val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "process") }
+            ExprBox(f.expr) { f = f.copy(expr = it) }
+            ExprKeys(f.expr) { f = f.copy(expr = it) }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (value in processValues) {
-                    val mode = f.process[value]
-                    Chip(value, mode ?: "", {
-                        f = f.copy(process = when (mode) { null -> f.process + (value to "yes"); "yes" -> f.process + (value to "no"); else -> f.process - value })
-                    })
+                    val count = pool.count { value in (it.label?.process?.ifEmpty { null } ?: listOf("unknown")) }
+                    Chip(value, if (value in f.expr) "on" else "", { f = f.copy(expr = typeExpr(f.expr, value)) },
+                        Modifier.alpha(if (count == 0) .45f else 1f), count = count.toString())
                 }
+            }
+        }
+        Section("Roaster") {
+            val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "roaster") }
+            Column {
+                for (name in inScope.map { it.roaster }.toSortedSet()) CheckRow(name, name in f.shops,
+                    { on -> f = f.copy(shops = if (on) f.shops + name else f.shops - name) }, count = pool.count { it.roaster == name }.toString())
             }
         }
         Section("Origin") {
@@ -125,6 +194,6 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("$results ${if (results == 1) "bean" else "beans"}", Modifier.weight(1f), size = 13.5f, weight = 600, color = p.muted)
         Btn("Cancel", onClose)
-        Btn("Apply", { vm.filters = f; onClose() }, primary = true)
+        Btn("Apply", { vm.filters = f; vm.focusId = null; onClose() }, primary = true)
     }
 }

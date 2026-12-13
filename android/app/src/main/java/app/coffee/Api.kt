@@ -35,6 +35,9 @@ class Settings(context: Context) {
     var wishLevel: Int
         get() = prefs.getInt("wishLevel", 2)
         set(value) = prefs.edit().putInt("wishLevel", value).apply()
+    var scanChoice: String
+        get() = prefs.getString("scanChoice", "") ?: ""
+        set(value) = prefs.edit().putString("scanChoice", value).apply()
     var quietScans: Boolean
         get() = prefs.getBoolean("quietScans", false)
         set(value) = prefs.edit().putBoolean("quietScans", value).apply()

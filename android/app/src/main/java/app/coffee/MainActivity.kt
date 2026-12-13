@@ -97,7 +97,6 @@ private fun MacDot(vm: AppState) {
 @Composable
 private fun Main(vm: AppState) {
     val p = LocalPalette.current
-    var tab by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(false) }
     var filters by remember { mutableStateOf(false) }
     var session by remember { mutableIntStateOf(0) }
@@ -115,17 +114,17 @@ private fun Main(vm: AppState) {
         if (vm.notifications && !Checks.allowed(context)) askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
     }
     BackHandler(settings) { settings = false }
-    BackHandler(tab != 0 && !settings) { tab = 0 }
+    BackHandler(vm.tab != 0 && !settings) { vm.tab = 0 }
     val alert = healthSummary(vm.followedSources).tone != "ok"
 
-    CompositionLocalProvider(LocalFlight provides { from -> nextFlight++; flights = flights + (nextFlight to from) }) {
+    CompositionLocalProvider(LocalFlight provides { from -> nextFlight++; flights = flights + (nextFlight to from) }, LocalShowOnMap provides vm::showOnMap) {
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             // Header: the title in Bricolage, the settings gear boxed like the Mac's.
             Column(Modifier.fillMaxWidth().background(p.panel)) {
                 Row(Modifier.statusBarsPadding().height(60.dp).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (settings) IconBtn(Icons.Back, "Back", { settings = false })
-                    Heading(if (settings) "Settings" else TABS[tab].title, Modifier.weight(1f).padding(start = if (settings) 4.dp else 0.dp), size = 23f)
+                    Heading(if (settings) "Settings" else TABS[vm.tab].title, Modifier.weight(1f).padding(start = if (settings) 4.dp else 0.dp), size = 23f)
                     MacDot(vm)
                     IconBtn(Icons.Gear, "Settings", { settings = !settings }, boxed = true, tint = if (settings) p.accent else p.muted, size = 40.dp, iconSize = 21.dp)
                 }
@@ -154,10 +153,10 @@ private fun Main(vm: AppState) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     settings -> SettingsScreen(vm) { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                    tab == 0 -> BrowseScreen(vm, { session++; filters = true }) { tab = 2 }
-                    tab == 1 -> WishScreen(vm)
-                    tab == 2 -> ActivityScreen(vm)
-                    tab == 3 -> FarmsScreen(vm)
+                    vm.tab == 0 -> BrowseScreen(vm, { session++; filters = true }) { vm.tab = 2 }
+                    vm.tab == 1 -> WishScreen(vm)
+                    vm.tab == 2 -> ActivityScreen(vm)
+                    vm.tab == 3 -> FarmsScreen(vm)
                     else -> BacklogScreen(vm)
                 }
             }
@@ -166,8 +165,8 @@ private fun Main(vm: AppState) {
                 Hairline()
                 Row(Modifier.navigationBarsPadding().fillMaxWidth().height(58.dp)) {
                     TABS.forEachIndexed { i, t ->
-                        val on = !settings && tab == i
-                        Box(Modifier.weight(1f).fillMaxSize().tap(true) { tab = i; settings = false }, contentAlignment = Alignment.Center) {
+                        val on = !settings && vm.tab == i
+                        Box(Modifier.weight(1f).fillMaxSize().tap(true) { vm.tab = i; settings = false }, contentAlignment = Alignment.Center) {
                             Box(
                                 Modifier.size(26.dp).then(
                                     if (i == 1) Modifier.onGloballyPositioned { wishAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }

@@ -35,6 +35,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var theme by mutableStateOf(settings.theme)
     var beans by mutableStateOf<List<Bean>>(emptyList())
     var beansJson by mutableStateOf("[]")      // as the Mac sent them, for the Farms map
+    var tab by androidx.compose.runtime.mutableIntStateOf(0)
+    var mapLot: String? = null                 // a lot the Farms map should open on
+    var focusId by mutableStateOf<String?>(null)   // a lot opened from the map: shown in Browse even when filtered out
     var ranking by mutableStateOf<List<String>>(emptyList())
     var roasters by mutableStateOf<Set<String>>(emptySet())      // the ones the user follows
     var allRoasters by mutableStateOf<List<String>>(emptyList())
@@ -49,6 +52,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var filters by mutableStateOf(Filters())
     var wishLevel by mutableStateOf(settings.wishLevel)
     var quietScans by mutableStateOf(settings.quietScans)
+    var scanChoice by mutableStateOf(settings.scanChoice)   // which roasters a scan reads, "" for the usual pick
     var notifications by mutableStateOf(settings.notifications)
     var loaded by mutableStateOf(false)
     var offline by mutableStateOf(false)
@@ -225,7 +229,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         when (op.getString("op")) {
             "ranking" -> ranking = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
             "archive" -> beans = beans.map {
-                if (it.id == op.getString("id")) Bean(it.id, it.roaster, it.title, it.url, it.price, it.grams, it.per100g, it.available, it.gone, it.firstSeen, op.getBoolean("archived"), it.label) else it
+                if (it.id == op.getString("id")) Bean(it.id, it.roaster, it.title, it.url, it.price, it.grams, it.per100g, it.available, it.gone, it.firstSeen, op.getBoolean("archived"), it.label, it.lastSeen, it.farm).also { b -> b.isNew = it.isNew } else it
             }
             "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             "task_add" -> tasks = tasks + parseTask(op.getJSONObject("task"))
@@ -311,6 +315,16 @@ class AppState(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveRanking(ids: List<String>) = enqueue(JSONObject().put("op", "ranking").put("ids", JSONArray(ids)).put("base", JSONArray(syncedRanking)))
+    fun showOnMap(id: String) { mapLot = id; tab = 3 }
+
+    /** Opens a lot from the map in Browse; false for a roaster that is not followed. */
+    fun openLot(id: String): Boolean {
+        if (beans.none { it.id == id && it.roaster in roasters }) return false
+        focusId = id
+        tab = 0
+        return true
+    }
+
     fun toggleWish(bean: Bean) = saveRanking(if (bean.id in ranking) ranking - bean.id else ranking + bean.id)
     fun setArchived(bean: Bean, archived: Boolean) = enqueue(JSONObject().put("op", "archive").put("id", bean.id).put("archived", archived))
     fun saveRoasters(names: Set<String>) = enqueue(JSONObject().put("op", "roasters").put("names", JSONArray(names.toList())))
@@ -348,7 +362,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
      * A refusal (such as a 429) stops the run; the roasters already read are still sent.
      */
     fun scanFromPhone(names: List<String>?) = act {
-        val list = followedSources.filter { if (names == null) it.locked || !it.upToDate else it.roaster in names }
+        val list = if (names == null) followedSources.filter { it.locked || !it.upToDate } else sources.filter { it.roaster in names }
         if (list.isEmpty()) return@act
         val pages = JSONObject()
         val done = JSONArray()
@@ -384,6 +398,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
     fun chooseTheme(value: String) { theme = value; settings.theme = value }
     fun chooseWishLevel(value: Int) { wishLevel = value; settings.wishLevel = value }
+    fun chooseScan(value: String) { scanChoice = value; settings.scanChoice = value }
     fun chooseQuietScans(value: Boolean) { quietScans = value; settings.quietScans = value }
     fun chooseNotifications(value: Boolean) { notifications = value; settings.notifications = value }
 }

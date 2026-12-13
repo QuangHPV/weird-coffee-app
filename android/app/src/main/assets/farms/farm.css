@@ -37,8 +37,6 @@
   .farm-pin .rim { stroke: none; }
   .farm-pin .crease { stroke: var(--panel); }
   .farm-map .pin:hover .body, .farm-map .pin:focus-visible .body { transform: scale(1.35); }
-  .farm-map .pin.faded .body { transform: scale(.7); opacity: .3; }
-  .farm-map .pin.faded:hover .body { transform: scale(1.1); opacity: .8; }
   .farm-map .pin.picked .body { transform: scale(1.6); opacity: 1; }
   .farm-map .pin.picked .rim { stroke: #fff; stroke-width: 1.8px; }
   .farm-map .pulse { display: none; fill: none; stroke: var(--dot); stroke-width: 1.5px; pointer-events: none; }
@@ -61,7 +59,7 @@
   .farm-map .pin-name { fill: var(--ink); pointer-events: none; }
   .farm-map .pin-name.picked { font-weight: 700; }
   .farm-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; }
-  .farm-designs { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .farm-tools > button { display: grid; place-items: center; }
   .farm-tools button { padding: 6px 12px; border: 0; background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
   .farm-tools > button { border: 1px solid var(--line); border-radius: 4px; }
   .farm-tools button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }

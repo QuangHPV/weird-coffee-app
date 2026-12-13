@@ -14,15 +14,31 @@ class Why(val reason: String, val quotes: List<String>)
 class Label(
     val origins: List<String>, val process: List<String>, val roast: String?, val roastRange: List<String>?,
     val notes: List<String>, val major: String?, val minor: String?,
-    val whyFlavour: Why?, val whyRoast: Why?,
+    val whyFlavour: Why?, val whyRoast: Why?, val use: String?,
+    val producer: String?,
 )
 
 class Bean(
     val id: String, val roaster: String, val title: String, val url: String, val price: Double?, val grams: Double?,
     val per100g: Double?, val available: Boolean, val gone: Boolean, val firstSeen: String, val archived: Boolean, val label: Label?,
+    val lastSeen: String, val farm: String?,
 ) {
     val soldOut get() = !available || gone
+    var isNew = false   // first seen in the latest scan
+    /** Has a pin on the Farms map: one origin the map knows, and a named farm or producer (farm-map.js, collect). */
+    val onMap: Boolean get() {
+        val l = label ?: return false
+        if (l.origins.size != 1 || l.origins[0].lowercase() !in MAP_COUNTRIES) return false
+        val name = farm ?: l.producer?.takeIf { ";" !in it }
+        return name != null && !Regex("smallholder|farmers|producers", RegexOption.IGNORE_CASE).containsMatchIn(name)
+    }
 }
+
+private val MAP_COUNTRIES = setOf("bolivia", "brazil", "colombia", "costa rica", "ecuador", "el salvador", "ethiopia", "guatemala",
+    "honduras", "india", "indonesia", "kenya", "malaysia", "mexico", "nicaragua", "panama", "peru", "rwanda", "thailand")
+
+/** What the bag size people buy costs; the data keeps per 100 g. */
+fun per200(per100g: Double) = per100g * 2
 
 fun JSONObject.strings(key: String): List<String> =
     optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
@@ -40,7 +56,8 @@ fun parseBean(o: JSONObject): Bean {
             it.strings("notes"),
             it.optJSONObject("flavour")?.let { f -> if (f.isNull("major")) null else f.optString("major").takeIf { k -> k in FLAVOUR_KEYS } },
             it.optJSONObject("flavour")?.let { f -> if (f.isNull("minor")) null else f.optString("minor").takeIf { k -> k in FLAVOUR_KEYS } },
-            it.why("flavour"), it.why("roast"),
+            it.why("flavour"), it.why("roast"), it.text("use"),
+            it.text("producer"),
         )
     }
     return Bean(
@@ -49,10 +66,18 @@ fun parseBean(o: JSONObject): Bean {
         if (o.isNull("per100g")) null else o.optDouble("per100g"),
         o.optInt("available") == 1 || o.optBoolean("available"), o.optInt("gone") == 1 || o.optBoolean("gone"),
         o.optString("first_seen"), o.optBoolean("archived"), label,
+        o.optString("last_seen"), o.optJSONObject("farm")?.text("farm"),
     )
 }
 
-fun parseBeans(a: JSONArray) = (0 until a.length()).map { parseBean(a.getJSONObject(it)) }
+private fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).ifBlank { null }
+
+fun parseBeans(a: JSONArray): List<Bean> {
+    val beans = (0 until a.length()).map { parseBean(a.getJSONObject(it)) }
+    val latest = beans.maxOfOrNull { it.lastSeen } ?: ""
+    beans.forEach { it.isNew = it.firstSeen == latest }
+    return beans
+}
 
 // ---- filters (same rules as the phone web app) ----
 
@@ -92,7 +117,7 @@ val WHEEL_OUTER by lazy { FRUITS.map { k -> flavourOf(k)!!.let { WheelSlice(list
 fun hasFlavour(bean: Bean, keys: List<String>, includeMinor: Boolean): Boolean =
     bean.label?.major in keys || (includeMinor && bean.label?.minor in keys)
 
-val SORTS = listOf("per100g" to "Price per 100g", "flavour" to "Flavour", "new" to "Newest")
+val SORTS = listOf("per100g" to "Price per 200g", "flavour" to "Flavour", "new" to "Newest")
 val ORIGIN_AREAS = listOf(
     "Central America & Mexico" to listOf("Belize", "Costa Rica", "El Salvador", "Guatemala", "Honduras", "Mexico", "Nicaragua", "Panama"),
     "South America" to listOf("Argentina", "Bolivia", "Brazil", "Colombia", "Ecuador", "Paraguay", "Peru", "Venezuela"),
@@ -103,10 +128,13 @@ val ORIGIN_AREAS = listOf(
 )
 
 data class Filters(
-    val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 60, val inStock: Boolean = true,
+    val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 120,   // max is per 200 g, 120 is any
+    val inStock: Boolean = true,
     val trustedOnly: Boolean = false, val showArchived: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
     val includeUnknown: Boolean = false, val includeMinor: Boolean = true, val origins: Set<String> = emptySet(),
-    val process: Map<String, String> = emptyMap(),   // value to "yes" or "no"
+    val expr: List<String> = emptyList(),            // the process expression, see Expr.kt
+    val shops: Set<String> = emptySet(),             // followed roasters to show; empty is all
+    val brews: Set<String> = emptySet(),
     val sort: String = "per100g",
 ) {
     val custom get() = this != Filters()
@@ -125,13 +153,15 @@ private fun fitsFlavour(label: Label?, f: Filters): Boolean {
     return label.major in f.flavours || (f.includeMinor && label.minor in f.flavours)
 }
 
-/** skip is "origins", "process" or "flavour" when counting how many beans one field would match. */
+/** skip is "origins", "process", "roaster" or "flavour" when counting how many beans one field would match. */
 fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, skip: String? = null): Boolean {
     if (bean.roaster !in roasters) return false
     if (bean.archived != f.showArchived) return false
     if (f.inStock && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
-    if (bean.per100g != null && bean.per100g > 0 && f.max < 60 && bean.per100g > f.max) return false
+    if (bean.per100g != null && bean.per100g > 0 && f.max < 120 && per200(bean.per100g) > f.max) return false
+    if (skip != "roaster" && f.shops.any { it in roasters } && bean.roaster !in f.shops) return false
+    if (f.brews.isNotEmpty() && brewKeys(bean.label).none { it in f.brews }) return false
     if (skip != "flavour" && f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false
     if (f.roastMin > 0 || f.roastMax < 2) {
         if (bean.label?.roast == null) { if (!f.includeUnknown) return false }
@@ -147,13 +177,7 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
         if (search !in text) return false
     }
     if (skip != "origins" && f.origins.isNotEmpty() && values(bean, "origins").none { it in f.origins }) return false
-    if (skip != "process") {
-        val have = values(bean, "process")
-        for ((value, mode) in f.process) {
-            if (mode == "yes" && value !in have) return false
-            if (mode == "no" && value in have) return false
-        }
-    }
+    if (skip != "process" && !exprMatches(f.expr, values(bean, "process"))) return false
     return true
 }
 
