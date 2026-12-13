@@ -1,0 +1,87 @@
+  .farm-stage { --sea: var(--bg); --land: var(--line); --origin: #cdb59f; --hi: #0b6b73; --halo: #fffdf8; --coast: var(--panel); --ink: var(--text); --dot: var(--accent); position: relative; height: calc(100vh - 62px); overflow: hidden; background: var(--sea); }
+  .farm-stage[data-design="card"] { --sea: #14181c; --land: #242a30; --origin: #3d4a44; --hi: #5fe0cf; --halo: #14181c; --coast: #14181c; --ink: #f0ece6; --dot: #f2b45a; }
+  .farm-stage[data-design="sheet"] { --sea: #cfdcda; --land: #ece5d3; --origin: #d9bf8c; --hi: #6b1f55; --halo: #f6f0e0; --coast: #8d7f66; --ink: #3a2c1e; --dot: #9a3b22; }
+  .farm-map { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  .farm-map .land { fill: var(--land); stroke: var(--coast); stroke-width: 1px; vector-effect: non-scaling-stroke; }
+  .farm-map .origin { fill: var(--origin); cursor: zoom-in; transition: fill .4s; }
+  .farm-map .origin.chosen { fill: color-mix(in srgb, var(--hi) 18%, var(--origin)); }
+  .farm-map .pencil { fill: none; stroke: var(--hi); stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .farm-map .pencil.a { stroke-width: 3px; filter: url(#pencil-a); }
+  .farm-map .pencil.b { stroke-width: 1.6px; opacity: .75; filter: url(#pencil-b); }
+  .farm-map :focus { outline: none; }
+  .farm-map .ring { cursor: zoom-in; }
+  .farm-map .ring .fill { fill: url(#farm-ring); stroke: none; }
+  .farm-map .ring:hover .pencil.a, .farm-map .ring:focus-visible .pencil.a { stroke-width: 3.6px; }
+  .farm-map .ring.active { pointer-events: none; }
+  .farm-map .ring.active .fill { fill: var(--hi); fill-opacity: .16; }
+  .farm-map .run { fill: none; stroke: var(--hi); stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 35 65; pointer-events: none; filter: drop-shadow(0 0 5px var(--hi)); animation: farm-run 1.2s cubic-bezier(.45, .05, .35, 1) forwards; }
+  @keyframes farm-run { from { stroke-dashoffset: 0; opacity: 1; } 75% { opacity: 1; } to { stroke-dashoffset: -100; opacity: 0; } }
+  .farm-map .focus-name { fill: var(--hi); stroke: var(--halo); paint-order: stroke; stroke-linejoin: round; font-weight: 800; letter-spacing: .08em; text-anchor: middle; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: farm-focus .5s ease-out both; }
+  @keyframes farm-focus { from { transform: scale(1.4); opacity: 0; } }
+  .farm-map .area-name { fill: var(--ink); opacity: .55; letter-spacing: .02em; pointer-events: none; }
+  .farm-map .pin { cursor: pointer; }
+  .farm-map .pin .body { transition: transform .22s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
+  .farm-map .pin .rim { stroke: var(--coast); stroke-width: 1.5px; }
+  .farm-map .pin .dot { fill: var(--dot); }
+  .farm-map .pin .hit { fill: transparent; }
+  .farm-map .crease, .farm-pin .crease { fill: none; stroke: var(--coast, #fff); stroke-width: 1.3px; stroke-linecap: round; opacity: .85; }
+  .farm-map .stem, .farm-pin .stem { fill: none; stroke: #4f7a38; stroke-width: 1.4px; stroke-linecap: round; }
+  .farm-map .leafg, .farm-pin .leafg { fill: #5f9a45; }
+  .farm-map .trunk, .farm-pin .trunk { fill: #7a5230; }
+  .farm-map .cherryred, .farm-pin .cherryred { fill: #d23b32; }
+  .farm-map .shine, .farm-pin .shine { fill: #fff; opacity: .45; }
+  .farm-pin { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 4px; }
+  .farm-tools .farm-roaster-list .farm-pin { color: var(--text); font-weight: 600; background: transparent; }
+  .farm-tools .farm-roaster-list .farm-pin[aria-pressed="true"] { background: var(--line); color: var(--text); }
+  .farm-pin .dot { fill: var(--accent); stroke: none; }
+  .farm-pin .rim { stroke: none; }
+  .farm-pin .crease { stroke: var(--panel); }
+  .farm-map .pin:hover .body, .farm-map .pin:focus-visible .body { transform: scale(1.35); }
+  .farm-map .pin.faded .body { transform: scale(.7); opacity: .3; }
+  .farm-map .pin.faded:hover .body { transform: scale(1.1); opacity: .8; }
+  .farm-map .pin.picked .body { transform: scale(1.6); opacity: 1; }
+  .farm-map .pin.picked .rim { stroke: #fff; stroke-width: 1.8px; }
+  .farm-map .pulse { display: none; fill: none; stroke: var(--dot); stroke-width: 1.5px; pointer-events: none; }
+  .farm-map .pin.picked .pulse { display: block; animation: farm-pulse 1.8s ease-out infinite; }
+  @keyframes farm-pulse { from { transform: scale(1.3); opacity: .8; } 70%, to { transform: scale(2.5); opacity: 0; } }
+  .farm-tip { position: absolute; z-index: 2; display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 6px 16px rgba(0,0,0,.18); font-size: 13px; white-space: nowrap; pointer-events: none; transform: translate(-50%, calc(-100% - 16px)); animation: farm-tip .15s ease-out; }
+  .farm-tip[hidden] { display: none; }
+  .farm-tip span { color: var(--muted); font-size: 11px; }
+  @keyframes farm-tip { from { opacity: 0; margin-top: 4px; } }
+  .farm-menu { position: relative; font-size: 13px; }
+  .farm-menu summary { padding: 6px 12px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); cursor: pointer; list-style: none; }
+  .farm-roaster-list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; display: flex; flex-direction: column; min-width: 200px; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+  .farm-tools .farm-roaster-list button, .farm-roaster, .farm-clear { text-align: left; border: 0; background: transparent; font: inherit; font-size: 13px; cursor: pointer; }
+  .farm-roaster { display: flex; align-items: center; gap: 8px; padding: 5px 8px; color: var(--text); font-weight: 600; border-radius: 4px; }
+  .farm-roaster::before { content: ""; flex: none; width: 11px; height: 11px; border: 2px solid var(--roaster); border-radius: 50%; }
+  .farm-roaster[aria-pressed="true"]::before { background: var(--roaster); }
+  .farm-tools .farm-roaster-list .farm-roaster { color: var(--text); background: transparent; }
+  .farm-roaster span { margin-left: auto; color: var(--muted); font-weight: 400; }
+  .farm-beans .farm-roaster { margin: 10px 0 2px -8px; }
+  .farm-map .pin-name { fill: var(--ink); pointer-events: none; }
+  .farm-map .pin-name.picked { font-weight: 700; }
+  .farm-tools { position: absolute; top: 12px; left: 12px; display: flex; gap: 8px; }
+  .farm-designs { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
+  .farm-tools button { padding: 6px 12px; border: 0; background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+  .farm-tools > button { border: 1px solid var(--line); border-radius: 4px; }
+  .farm-tools button[aria-pressed="true"] { background: var(--accent); color: var(--panel); }
+  .farm-panel { position: absolute; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; background: var(--panel); color: var(--text); border: 1px solid var(--line); }
+  .farm-panel[hidden] { display: none; }
+  [data-design="side"] .farm-panel { top: 0; right: 0; bottom: 0; width: 380px; border-width: 0 0 0 1px; }
+  [data-design="card"] .farm-panel { width: 320px; max-height: min(480px, calc(100% - 16px)); border-radius: 14px; box-shadow: 0 16px 40px rgba(0,0,0,.45); font-size: 13px; }
+  [data-design="sheet"] .farm-panel { left: 0; right: 0; bottom: 0; height: 44%; display: grid; grid-template: auto 1fr / 3fr 2fr; column-gap: 32px; padding: 20px 28px; border-width: 3px 0 0; border-color: #9a3b22; font-family: Georgia, serif; }
+  [data-design="sheet"] .farm-panel header { grid-column: 1; }
+  [data-design="sheet"] .farm-about { grid-column: 1; overflow-y: auto; }
+  [data-design="sheet"] .farm-beans { grid-area: 1 / 2 / 3 / 3; margin-top: 18px; }
+  .farm-panel h3 { margin: 0 24px 2px 0; font-size: 19px; }
+  .farm-where { color: var(--muted); font-size: 13px; }
+  .farm-history { margin: 0 0 12px; line-height: 1.55; }
+  .farm-profile { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .farm-profile div { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 6px; font-size: 12px; }
+  .farm-profile span { color: var(--muted); }
+  .farm-beans { flex: 1; min-height: 90px; overflow-y: auto; font-size: 13px; }
+  .farm-beans ul { margin: 0; padding: 0; list-style: none; }
+  .farm-beans li { padding: 3px 0; }
+  .farm-beans a { color: var(--text); }
+  .farm-beans li span { color: var(--muted); }
+  .farm-close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; }

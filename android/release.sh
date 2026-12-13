@@ -6,6 +6,12 @@ cd "$(dirname "$0")"
 export JAVA_HOME="$HOME/.sdkman/candidates/java/21.0.9-tem"   # Gradle 8.14 does not run on newer JDKs
 code=$(($(cat version.code) + 1))
 echo "$code" > version.code
+# The Farms map is the Mac page's own map: copy it in, with its styles.
+web=../../desktop/console/web
+if [ -d "$web" ]; then
+  cp "$web/farm-map.js" "$web/world.json" app/src/main/assets/farms/
+  grep -E '^  (\.farm|\[data-design|@keyframes farm)' "$web/index.html" > app/src/main/assets/farms/farm.css
+fi
 ./gradlew :app:assembleRelease -q
 dest="$HOME/Library/Application Support/Another Cup/app"
 mkdir -p "$dest"

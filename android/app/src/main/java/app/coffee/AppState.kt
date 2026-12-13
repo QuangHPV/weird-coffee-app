@@ -34,6 +34,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var connected by mutableStateOf(settings.connected)
     var theme by mutableStateOf(settings.theme)
     var beans by mutableStateOf<List<Bean>>(emptyList())
+    var beansJson by mutableStateOf("[]")      // as the Mac sent them, for the Farms map
     var ranking by mutableStateOf<List<String>>(emptyList())
     var roasters by mutableStateOf<Set<String>>(emptySet())      // the ones the user follows
     var allRoasters by mutableStateOf<List<String>>(emptyList())
@@ -76,6 +77,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         runCatching {
             val d = JSONObject(cache.readText())
             beans = parseBeans(d.getJSONArray("beans"))
+            beansJson = d.getJSONArray("beans").toString()
             ranking = d.getJSONObject("ranking").strings("ids")
             syncedRanking = ranking
             roasters = d.getJSONObject("roasters").strings("selected").toSet()
@@ -119,6 +121,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             val pendingJson = api.arr("/api/replacements")
             if (outbox.ops.isNotEmpty()) return      // a change was made meanwhile: send it first, then read
             beans = parseBeans(beansJson)
+            this.beansJson = beansJson.toString()
             ranking = rankingJson.strings("ids")
             syncedRanking = ranking
             roasters = roastersJson.strings("selected").toSet()
@@ -213,7 +216,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
     fun disconnect() {
         poll?.cancel(); Checks.cancel(getApplication()); settings.disconnect(); connected = false; loaded = false
-        cache.delete(); outbox.clear(); pending = 0; beans = emptyList(); tasks = emptyList(); ranking = emptyList()
+        cache.delete(); outbox.clear(); pending = 0; beans = emptyList(); beansJson = "[]"; tasks = emptyList(); ranking = emptyList()
     }
 
     // ---- changes: applied here at once, sent to the Mac when it is reachable ----

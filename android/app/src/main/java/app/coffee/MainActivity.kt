@@ -79,9 +79,10 @@ private val TABS = listOf(
     Tab("Find your next bag", Icons.NavBrowse, Icons.NavBrowseFill, null, false),
     Tab("Wish list", Icons.NavWish, Icons.NavWishFill, null, false),
     Tab("Activity", Icons.NavActivity, Icons.NavActivityFill, Icons.NavActivityHands, true),
+    Tab("Farms", Icons.NavFarms, Icons.NavFarmsFill, Icons.NavFarmsFolds, true),
     Tab("Backlog", Icons.NavBacklog, Icons.NavBacklogFill, Icons.NavBacklogLinks, false),
 )
-private val NAMES = listOf("Browse", "Wish list", "Activity", "Backlog")
+private val NAMES = listOf("Browse", "Wish list", "Activity", "Farms", "Backlog")
 
 /** Heartbeat for the link to the Mac: a pulsing green dot while it answers, red when it does not. */
 @Composable
@@ -156,6 +157,7 @@ private fun Main(vm: AppState) {
                     tab == 0 -> BrowseScreen(vm, { session++; filters = true }) { tab = 2 }
                     tab == 1 -> WishScreen(vm)
                     tab == 2 -> ActivityScreen(vm)
+                    tab == 3 -> FarmsScreen(vm)
                     else -> BacklogScreen(vm)
                 }
             }

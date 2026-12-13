@@ -1,0 +1,751 @@
+// The Farms tab: a map with one pin per farm, and a panel about the clicked farm.
+// Country outlines are world.json (Natural Earth, public domain). x is longitude, y is minus latitude.
+// Pin places are approximate: the centre of the farm's region, or of its country.
+
+(() => {
+const PLACES = {
+  bolivia: [-64.7, -16.7], "bolinda valley": [-67.6, -15.9], bolinda: [-67.6, -15.9], caranavi: [-67.57, -15.83], "la asunta": [-67.2, -16.13], yungas: [-67.4, -16.3], "la paz": [-68.1, -16.5],
+  brazil: [-47.5, -15.5], "campo das vertentes": [-44.2, -21.1], "campos das vertentes": [-44.2, -21.1], "santo antonio do amparo": [-44.9, -20.9], cerrado: [-46.9, -18.9], mantiqueira: [-45.3, -22.2], "sul de minas gerais": [-45.6, -21.6], "minas gerais": [-45.0, -19.5],
+  colombia: [-74.3, 4.6], antioquia: [-75.6, 6.5], aponte: [-77.0, 1.4], narino: [-77.5, 1.3], gaitania: [-75.8, 3.15], tolima: [-75.3, 4.0], garzon: [-75.63, 2.2], pitalito: [-76.05, 1.85], huila: [-75.7, 2.5], inza: [-76.06, 2.55], jambalo: [-76.32, 2.78], popayan: [-76.6, 2.44], "popayan cauca": [-76.6, 2.44], cauca: [-76.8, 2.4], quindio: [-75.7, 4.5], "valle del cauca": [-76.5, 3.9],
+  "costa rica": [-84.0, 9.9], aquiares: [-83.7, 9.93], turrialba: [-83.68, 9.9], brunca: [-83.3, 9.2], naranjo: [-84.38, 10.1], "western valley": [-84.45, 10.05], "central valley": [-84.1, 9.95],
+  ecuador: [-78.5, -1.5], loja: [-79.2, -4.0], "yunguilla valley": [-79.3, -3.3],
+  "el salvador": [-88.9, 13.75], alegria: [-88.49, 13.5], usulutan: [-88.45, 13.35], "tecapa-chinameca": [-88.5, 13.52], "apaneca-ilamatepec": [-89.65, 13.85], chalatenango: [-88.94, 14.15], "la palma": [-89.17, 14.32], "santa ana": [-89.56, 13.98],
+  ethiopia: [39.5, 8.6], arbegona: [38.7, 6.7], "bench maji": [35.5, 6.9], bensa: [38.9, 6.5], sidama: [38.5, 6.75], "east guji": [39.2, 5.9], faficho: [38.4, 6.9], gedeb: [38.25, 5.9], gedeo: [38.3, 6.1], yirgacheffe: [38.2, 6.16], guji: [38.9, 5.8], "west arsi": [39.2, 7.0], oromia: [39.0, 7.5], hambela: [38.4, 5.9], uraga: [38.6, 6.15],
+  guatemala: [-90.4, 15.5], acatenango: [-90.94, 14.55], huehuetenango: [-91.47, 15.32], "concepcion huista": [-91.67, 15.62], "la libertad": [-91.87, 15.5], palencia: [-90.36, 14.67], "san jose pinula": [-90.41, 14.55], fraijanes: [-90.44, 14.46],
+  honduras: [-86.6, 14.9], chinacla: [-88.0, 14.15], marcala: [-88.04, 14.16], "santa barbara": [-88.25, 14.92], lempira: [-88.6, 14.4],
+  india: [78.9, 20.6], karnataka: [75.7, 13.4], "western ghats": [75.8, 13.2],
+  indonesia: [113.9, -2.5], aceh: [96.8, 4.65], "gayo highlands": [96.85, 4.6], bali: [115.2, -8.4], kintamani: [115.33, -8.25], gowa: [119.7, -5.3],
+  kenya: [37.9, 0.0], "central highlands": [37.0, -0.6], karatina: [37.13, -0.48], nyeri: [36.95, -0.42], "nyeri county": [36.95, -0.42], kiambu: [36.83, -1.15], kirinyaga: [37.3, -0.55],
+  malaysia: [102.0, 4.2], johor: [103.4, 2.0], "johor bahru": [103.75, 1.5],
+  mexico: [-102.5, 23.6], veracruz: [-96.9, 19.4], "ixhuacan de los reyes": [-97.12, 19.35],
+  nicaragua: [-85.2, 12.9], "nueva segovia": [-86.2, 13.7],
+  panama: [-80.1, 8.5], boquete: [-82.43, 8.78], "cerro punta": [-82.57, 8.85], chiriqui: [-82.4, 8.45], "nueva suiza": [-82.6, 8.82], volcan: [-82.64, 8.77],
+  peru: [-75.0, -9.2], cajamarca: [-78.5, -7.16],
+  rwanda: [29.9, -1.94], "western province": [29.35, -2.0], gasuma: [29.35, -2.1],
+  thailand: [101.0, 15.9], "chiang mai": [98.95, 18.8], "chiang rai": [99.83, 19.9], "doi inthanon": [98.5, 18.55], nan: [100.78, 18.78], pangkhon: [99.55, 19.85],
+};
+const DESIGNS = [["side", "Side panel"], ["card", "Floating card"], ["sheet", "Bottom sheet"]];
+const WORLD_VIEW = { x: -112, w: 270, y: null };  // y: set so the coffee belt sits in the middle
+const ROASTER_COLORS = ["#e6194b", "#2f9e44", "#4363d8", "#f58231", "#911eb4", "#00897b", "#d6279b", "#9a6324", "#6b7a00", "#c92a2a"];
+
+const plain = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const svgNs = "http://www.w3.org/2000/svg";
+let world = null, view = { ...WORLD_VIEW }, picked = null, farms = [];
+let design = localStorage.getItem("farmDesign") || "side";
+let pinStyle = localStorage.getItem("farmPin") || "bean";
+let hovered = null, leaveTimer = 0;  // floating card only: the farm previewed on hover
+const traced = new Set();            // roasters whose farms are coloured on the map
+
+const stage = document.getElementById("farmStage");
+const svg = document.getElementById("farmMap");
+const panel = document.getElementById("farmPanel");
+const tip = document.getElementById("farmTip");
+const roasterMenu = document.getElementById("farmRoasters");
+
+// One farm per farm name and country; the producer stands in when no farm is named.
+function collect() {
+  const found = new Map();
+  for (const b of allBeans) {
+    const l = b.label;
+    if (!l || (l.origins || []).length !== 1) continue;
+    const name = b.farm?.farm || (l.producer && !l.producer.includes(";") ? l.producer : null);
+    if (!name || /smallholder|farmers|producers/i.test(name)) continue;  // a group, not a place
+    const country = l.origins[0];
+    const key = plain(name).replace(/\b(farm|finca|estate|fazenda|hacienda)\b/g, "").replace(/\s+/g, " ").trim() + "|" + country;
+    if (!found.has(key)) found.set(key, { key, name, country, region: null, producers: new Set(), history: "", beans: [] });
+    const farm = found.get(key);
+    farm.region ||= l.region;
+    if (l.producer) farm.producers.add(l.producer);
+    if ((b.farm?.history || "").length > farm.history.length) farm.history = b.farm.history;
+    farm.beans.push(b);
+  }
+  const taken = new Map();  // farms already placed at a spot, to fan the next ones around it
+  return [...found.values()].sort((a, b) => b.beans.length - a.beans.length).filter(farm => {
+    const names = (farm.region || "").split(/[,;]/).map(plain);
+    farm.area = names.find(n => PLACES[n]) || null;
+    const spot = PLACES[farm.area || plain(farm.country)];
+    if (!spot) return false;
+    const n = taken.get(String(spot)) || 0;
+    taken.set(String(spot), n + 1);
+    const angle = n * 2.4, far = 0.16 * Math.sqrt(n);
+    farm.x = spot[0] + far * Math.cos(angle);
+    farm.y = -spot[1] + far * Math.sin(angle);
+    return true;
+  });
+}
+
+function make(tag, attributes, parent, text) {
+  const node = document.createElementNS(svgNs, tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+  if (text) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+
+const countryName = name => ({ "United Republic of Tanzania": "Tanzania" })[name] || name;
+
+const roasterNames = () => [...new Set(farms.flatMap(f => f.beans.map(b => b.roaster)))].sort();
+const roasterColor = name => ROASTER_COLORS[roasterNames().indexOf(name) % ROASTER_COLORS.length];
+const tracedAt = farm => [...traced].filter(name => farm.beans.some(b => b.roaster === name)).sort();
+
+let layers = null, pins = new Map();
+// What the last click picked: the country's land shapes, the sub-region, and the name that pops up.
+let countryPaths = new Map(), chosen = null, active = null, focus = null, pencil = null;
+
+function ringPath(ring) {
+  return "M" + ring.map(([x, y]) => `${x} ${-y}`).join("L") + "Z";
+}
+
+// Land and pins. Called when the beans change.
+function build() {
+  svg.replaceChildren();
+  chosen = active = focus = null;
+  const defs = make("defs", {}, svg);
+  // A sub-region is denser towards its edge, so its outline reads as soft rather than a flat band.
+  const gradient = make("radialGradient", { id: "farm-ring" }, defs);
+  make("stop", { offset: 0, style: "stop-color: var(--hi); stop-opacity: .04" }, gradient);
+  make("stop", { offset: 1, style: "stop-color: var(--hi); stop-opacity: .34" }, gradient);
+  // Pencil: the line wobbles and breaks up like graphite on paper. Sizes follow the zoom (see draw).
+  pencil = ["a", "b"].map((name, i) => {
+    const filter = make("filter", { id: "pencil-" + name, filterUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" }, defs);
+    const wobble = make("feTurbulence", { type: "fractalNoise", numOctaves: 2, seed: 4 + 7 * i, result: "wobble" }, filter);
+    const shift = make("feDisplacementMap", { in: "SourceGraphic", in2: "wobble", xChannelSelector: "R", yChannelSelector: "G", result: "rough" }, filter);
+    const grain = make("feTurbulence", { type: "fractalNoise", numOctaves: 1, seed: 9 + 5 * i, result: "grain" }, filter);
+    make("feColorMatrix", { in: "grain", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -5 3.9", result: "specks" }, filter);
+    make("feComposite", { in: "rough", in2: "specks", operator: "in" }, filter);
+    return { filter, wobble, shift, grain, power: i ? 1.3 : 2 };
+  });
+  layers = Object.fromEntries(["land", "sketch", "regions", "names", "pop", "pins", "run"].map(name => [name, make("g", {}, svg)]));
+  const origins = new Set(farms.map(f => f.country));
+  countryPaths = new Map();
+  for (const [name, rings] of Object.entries(world)) {
+    const origin = origins.has(countryName(name));
+    const path = make("path", { d: rings.map(ringPath).join(""), class: origin ? "land origin" : "land" }, layers.land);
+    if (origin) {
+      const country = countryName(name);
+      path.onclick = event => {
+        if (moved) return;
+        if (active) {  // a click in the sub-region keeps it; elsewhere in its country ends it
+          if (insideRegion(active, mapPoint(event))) return;
+          if (active.country === country) { clearAll(); return; }
+        }
+        zoomCountry(country, event);
+      };
+      path.onpointerenter = path.onpointermove = event => {
+        if (chosen !== country) showHint(event, country, `${farms.filter(f => f.country === country).length} farms`);
+      };
+      path.onpointerleave = () => { tip.hidden = true; };
+      countryPaths.set(countryName(name), [...(countryPaths.get(countryName(name)) || []), path]);
+    }
+  }
+  pins = new Map();
+  for (const f of farms) {
+    const pin = make("g", { id: "pin-" + pins.size, class: "pin", tabindex: 0, role: "button", "aria-label": f.name }, layers.pins);
+    make("circle", { r: 7, class: "pulse" }, pin);
+    make("circle", { r: 11, class: "hit" }, pin);
+    make("g", { class: "body" }, pin);
+    pin.onclick = () => { if (!moved) press(f); };
+    pin.onkeydown = event => { if (event.key === "Enter") press(f); };
+    pin.onpointerenter = pin.onfocus = () => hover(f);
+    pin.onpointerleave = pin.onblur = () => unhover();
+    pins.set(f.key, pin);
+  }
+  paintPins();
+}
+
+// The pin shapes to choose from. "shape" is the silhouette (filled, or sliced between traced roasters);
+// "extra" is drawn over it. Sizes are for a pin about 16 px tall.
+const BEAN_CREASE = "M.4 -6.6C3.6 -2.6 -3.4 2.6 -.4 6.6";
+const PIN_STYLES = {
+  bean: { label: "Bean", spin: 40, shape: [["ellipse", { rx: 5.6, ry: 8 }]], extra: [["path", { d: BEAN_CREASE, class: "crease" }]] },
+  beans: {
+    label: "Beans", spin: 25,
+    shape: [["ellipse", { cx: -3.6, cy: -2.6, rx: 3.5, ry: 5, transform: "rotate(-28 -3.6 -2.6)" }], ["ellipse", { cx: 3.8, cy: -2, rx: 3.5, ry: 5, transform: "rotate(24 3.8 -2)" }], ["ellipse", { cx: 0, cy: 4.8, rx: 3.5, ry: 5, transform: "rotate(4 0 4.8)" }]],
+    extra: [["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(-3.6 -2.6) rotate(-28)" }], ["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(3.8 -2) rotate(24)" }], ["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(0 4.8) rotate(4)" }]],
+  },
+  cherry: {
+    label: "Cherry", spin: 10, shape: [["circle", { cx: 0, cy: 2.5, r: 6.6 }]],
+    extra: [["path", { d: "M0 -4C0 -6.5 1.6 -8.5 4 -9", class: "stem" }], ["path", { d: "M2.4 -8.6C4.4 -11 8.4 -10.4 8.8 -8C6.8 -6.6 4 -6.9 2.4 -8.6Z", class: "leafg" }], ["ellipse", { cx: -2.4, cy: 0, rx: 1.4, ry: 2.2, class: "shine", transform: "rotate(20 -2.4 0)" }]],
+  },
+  tree: {
+    label: "Tree", spin: 8, shape: [["circle", { cx: 0, cy: -2.5, r: 7 }]],
+    extra: [["path", { d: "M-1.4 4H1.4V10H-1.4Z", class: "trunk" }], ["circle", { cx: -3, cy: -4.4, r: 1.5, class: "cherryred" }], ["circle", { cx: 3, cy: -1.6, r: 1.5, class: "cherryred" }], ["circle", { cx: -.4, cy: -.4, r: 1.5, class: "cherryred" }], ["circle", { cx: .6, cy: -6.2, r: 1.5, class: "cherryred" }]],
+  },
+  leaf: {
+    label: "Leaf and beans", spin: 10,
+    shape: [["path", { d: "M-1 -9.5C6.5 -5 6.5 4 -1 9.5C-8.5 4 -8.5 -5 -1 -9.5Z", transform: "rotate(-14)" }], ["ellipse", { cx: 6, cy: 3.6, rx: 2.8, ry: 3.8, transform: "rotate(28 6 3.6)" }], ["ellipse", { cx: 3.4, cy: 8, rx: 2.6, ry: 3.5, transform: "rotate(-10 3.4 8)" }]],
+    extra: [["path", { d: "M-1 -7.5V9M-1 -3L2.4 -5.4M-1 .6L3.2 -2M-1 4L2.2 1.6M-1 -3L-4.4 -5.4M-1 .6L-5.2 -2M-1 4L-4.2 1.6", class: "crease thin", transform: "rotate(-14)" }]],
+  },
+  farm: {
+    label: "Farmhouse", spin: 0, shape: [["path", { d: "M-7 8.5V-1.5L0 -8.5L7 -1.5V8.5Z" }]],
+    extra: [["path", { d: "M-2.5 8.5V2.4H2.5V8.5", class: "crease" }], ["path", { d: "M-7.6 -1L0 -8.6L7.6 -1", class: "crease" }]],
+  },
+};
+
+// Draws one pin shape into `parent`: a single fill, or one slice per colour (several traced roasters).
+function drawPin(parent, styleName, colours, tilt, id) {
+  const style = PIN_STYLES[styleName] || PIN_STYLES.bean;
+  const g = make("g", { transform: `rotate(${tilt}) scale(1.3)` }, parent);
+  if (colours.length > 1) {
+    const clip = make("clipPath", { id: "shape-" + id }, g);
+    for (const [tag, attributes] of style.shape) make(tag, attributes, clip);
+    const slices = make("g", { "clip-path": `url(#shape-${id})` }, g);
+    colours.forEach((colour, i) => {
+      const at = k => `${14 * Math.sin(2 * Math.PI * k / colours.length)} ${-14 * Math.cos(2 * Math.PI * k / colours.length)}`;
+      make("path", { d: `M0 0L${at(i)}A14 14 0 0 1 ${at(i + 1)}Z`, fill: colour }, slices);
+    });
+    for (const [tag, attributes] of style.shape) make(tag, { ...attributes, class: "rim", fill: "none" }, g);
+  } else {
+    for (const [tag, attributes] of style.shape) {
+      const shape = make(tag, { ...attributes, class: "rim dot" }, g);
+      if (colours.length) shape.style.fill = colours[0];
+    }
+  }
+  for (const [tag, attributes] of style.extra) make(tag, attributes, g);
+}
+
+// A pin's shape: the usual colour, or the traced roasters' colours as slices when there are several.
+function paintPins() {
+  for (const f of farms) {
+    const pin = pins.get(f.key);
+    const body = pin.querySelector(".body");
+    body.replaceChildren();
+    const names = tracedAt(f);
+    // Tilted a different way for each farm, so a cluster does not look stamped.
+    const hash = [...f.key].reduce((sum, c) => sum + c.charCodeAt(0), 0);
+    const spin = (PIN_STYLES[pinStyle] || PIN_STYLES.bean).spin;
+    drawPin(body, pinStyle, names.map(roasterColor), spin ? hash % (2 * spin) - spin : 0, pin.id);
+    pin.classList.toggle("faded", traced.size > 0 && !names.length);
+  }
+}
+
+// The ringed sub-region a pin sits in, while we are still outside it.
+function regionOf(f) {
+  return regions.find(r => view.w >= r.view.w * 1.5 && ((f.x - r.cx) / r.rx) ** 2 + ((f.y - r.cy) / r.ry) ** 2 <= 1);
+}
+
+// Clicking a farm goes straight to it, whatever country or region was picked before.
+function press(f) {
+  stop();
+  clearAll();
+  pick(f.key);
+  glide(fit([f.x], [f.y], 1, Math.min(view.w, 5)));
+}
+
+// Move everything to the current view.
+function draw() {
+  const box = svg.getBoundingClientRect();
+  if (!box.width || !layers) return;
+  const unit = view.w / box.width;  // map degrees per screen pixel
+  view.h = box.height * unit;
+  view.y ??= -4 - view.h / 2;
+  svg.setAttribute("viewBox", `${view.x} ${view.y} ${view.w} ${view.h}`);
+
+  if (active) {  // the tint ends once we zoom back out of the sub-region
+    if (view.w < active.view.w * 1.5) active.entered = true;
+    else if (active.entered) markRegion(null);
+  }
+  for (const ring of layers.regions.children) ring.style.display = ring.region === active || view.w >= ring.region.view.w * 1.5 ? "" : "none";
+  for (const { filter, wobble, shift, grain, power } of pencil) {
+    for (const [name, value] of Object.entries({ x: view.x, y: view.y, width: view.w, height: view.h })) filter.setAttribute(name, value);
+    wobble.setAttribute("baseFrequency", 1 / (28 * unit));
+    shift.setAttribute("scale", power * unit);
+    grain.setAttribute("baseFrequency", 1 / (1.2 * unit));
+  }
+  if (focus) {
+    const { el, from, to, size, t } = focus;
+    el.setAttribute("x", from.x + (to.x - from.x) * t);
+    el.setAttribute("y", from.y + (to.y - from.y) * t);
+    el.setAttribute("font-size", size * unit);
+    el.setAttribute("stroke-width", 4 * unit);
+  }
+  for (const run of layers.run.children) run.style.strokeWidth = 3.5 * unit;
+
+  layers.names.replaceChildren();
+  const taken = [];  // boxes of the labels drawn so far, so they do not overlap
+  const label = (x, y, text, cls, size) => {
+    const w = text.length * size * 0.58 * unit, h = size * 1.2 * unit;
+    const r = { x1: x, y1: y - h / 2, x2: x + w, y2: y + h / 2 };
+    if (taken.some(t => r.x1 < t.x2 && r.x2 > t.x1 && r.y1 < t.y2 && r.y2 > t.y1)) return;
+    taken.push(r);
+    make("text", { x, y, class: cls, "font-size": size * unit, "dominant-baseline": "middle" }, layers.names, text);
+  };
+  if (view.w < 45) {  // close enough to show the growing regions
+    const areas = new Map();
+    for (const f of farms) if (f.area) areas.set(f.area, PLACES[f.area]);
+    for (const [name, [x, y]] of areas) label(x - name.length * 3 * unit, -y - 16 * unit, name.toUpperCase(), "area-name", 10);
+  }
+
+  // Picked farm first, then the traced ones, so their names win the space.
+  const rank = f => f.key === picked ? 2 : traced.size && tracedAt(f).length ? 1 : 0;
+  for (const f of [...farms].sort((a, b) => rank(b) - rank(a))) {
+    const pin = pins.get(f.key);
+    pin.setAttribute("transform", `translate(${f.x} ${f.y}) scale(${unit})`);
+    pin.classList.toggle("picked", f.key === picked);
+    if (!traced.size || rank(f)) label(f.x + (f.key === picked ? 13 : 10) * unit, f.y, f.name, f.key === picked ? "pin-name picked" : "pin-name", 11);
+  }
+  const front = pins.get(picked);
+  if (front && front !== layers.pins.lastChild) layers.pins.append(front);
+  place();
+}
+
+// Hover shows the farm's name; with the floating card (and none pinned) it shows the card itself.
+function hover(f) {
+  if (drag) return;
+  clearTimeout(leaveTimer);
+  if (design === "card" && !picked && !regionOf(f)) {
+    hovered = f.key;
+    tip.hidden = true;
+    renderPanel();
+    place();
+    return;
+  }
+  if (f.key === picked) return;
+  const box = svg.getBoundingClientRect(), unit = view.w / box.width;
+  tip.innerHTML = `<b>${escapeHtml(f.name)}</b><span>${escapeHtml([f.region, f.country].filter(Boolean).join(", "))}</span>`;
+  tip.style.left = `${(f.x - view.x) / unit}px`;
+  tip.style.top = `${(f.y - view.y) / unit}px`;
+  tip.hidden = false;
+}
+
+function unhover() {
+  tip.hidden = true;
+  if (!hovered) return;
+  clearTimeout(leaveTimer);
+  // A short wait, so the pointer can travel from the pin onto the card.
+  leaveTimer = setTimeout(() => { hovered = null; renderPanel(); }, 250);
+}
+
+// Clicking a country glides to the whole of it. Where its pins are crowded, sub-regions are ringed;
+// clicking a ring glides into it.
+let frame = 0, timer = 0, regions = [];
+
+function stop() {
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
+  layers?.run.replaceChildren();
+  if (focus) focus.t = 1;
+  tip.hidden = true;
+}
+
+// A bright stretch runs clockwise once round each shape, then fades.
+function runRound(shapes) {
+  layers.run.replaceChildren();
+  for (const [tag, attributes] of shapes) make(tag, { fill: "none", class: "run", ...attributes, pathLength: 100 }, layers.run);
+  timer = setTimeout(() => layers.run.replaceChildren(), 1300);
+  draw();
+}
+
+function setRegions(found) {
+  regions = found;
+  active = null;
+  layers.regions.replaceChildren();
+  for (const region of found) {
+    const ring = make("g", { class: "ring", tabindex: 0, role: "button", "aria-label": "Zoom into " + region.name }, layers.regions);
+    make("path", { d: region.d, class: "fill" }, ring);
+    make("path", { d: region.d, class: "pencil a" }, ring);
+    make("path", { d: region.d2, class: "pencil b" }, ring);
+    ring.region = region;
+    ring.onclick = event => { if (!moved) zoomRegion(region, event); };
+    ring.onkeydown = event => { if (event.key === "Enter") zoomRegion(region); };
+    ring.onpointerenter = ring.onpointermove = event => showHint(event, region.name, `${region.count} farms`);
+    ring.onpointerleave = () => { tip.hidden = true; };
+  }
+}
+
+// A hand-drawn loop round a region: wobbly, and it ends past where it began, so it does not close.
+// `variant` gives the second pencil pass its own wobble and start.
+function looseLoop({ cx, cy, rx, ry }, variant = 0) {
+  const seed = Math.abs(Math.sin(cx * 12.9898 + cy * 78.233 + variant * 4.1)) * 6.28;
+  const start = (seed + variant * 2.2) % 6.28, turn = 6.28 * (1.04 + 0.03 * variant), steps = 72;
+  const points = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, a = start + turn * t;
+    // The radius wobbles, and grows over the lap, so the end lands outside the start.
+    const r = 0.97 + (0.08 + 0.03 * variant) * t + 0.04 * Math.sin(3 * a + seed) + 0.03 * Math.sin(5 * a + 2 * seed);
+    points.push(`${(cx + rx * r * Math.cos(a)).toFixed(3)} ${(cy + ry * r * Math.sin(a)).toFixed(3)}`);
+  }
+  return "M" + points.join("L");
+}
+
+// The sub-region whose land is tinted now (or none).
+function markRegion(region) {
+  active = region;
+  for (const ring of layers.regions.children) ring.classList.toggle("active", ring.region === region);
+}
+
+// The country's own tint and a pencilled border, while we are looking at the whole country.
+function markCountry(country) {
+  for (const path of countryPaths.get(chosen) || []) path.classList.remove("chosen");
+  layers.sketch.replaceChildren();
+  chosen = country;
+  for (const path of countryPaths.get(country) || []) {
+    path.classList.add("chosen");
+    make("path", { d: path.getAttribute("d"), class: "pencil a" }, layers.sketch);
+    make("path", { d: path.getAttribute("d"), class: "pencil b" }, layers.sketch);
+  }
+}
+
+// The name of what was clicked: it starts where the click was, glides to `to` as the view moves, and stays.
+function focusLabel(text, from, to, size) {
+  clearFocus();
+  const el = make("text", { class: "focus-name", "dominant-baseline": "middle" }, layers.pop, text);
+  focus = { el, from, to, size, t: 0 };
+  draw();
+}
+
+function clearFocus() {
+  focus?.el.remove();
+  focus = null;
+}
+
+// Back to plain: no country, sub-region or name highlighted.
+function clearAll() {
+  markCountry(null);
+  markRegion(null);
+  clearFocus();
+}
+
+// Where a click landed, in map units.
+function mapPoint(event) {
+  const box = svg.getBoundingClientRect(), unit = view.w / box.width;
+  return { x: view.x + (event.clientX - box.left) * unit, y: view.y + (event.clientY - box.top) * unit };
+}
+
+function insideRegion(region, point) {
+  return ((point.x - region.cx) / (region.rx * 1.1)) ** 2 + ((point.y - region.cy) / (region.ry * 1.1)) ** 2 <= 1;
+}
+
+// A hint by the pointer, in the same style as a farm's.
+function showHint(event, title, note) {
+  if (drag) return;
+  const box = stage.getBoundingClientRect();
+  tip.innerHTML = `<b>${escapeHtml(title)}</b><span>${escapeHtml(note)}</span>`;
+  tip.style.left = `${event.clientX - box.left}px`;
+  tip.style.top = `${event.clientY - box.top}px`;
+  tip.hidden = false;
+}
+
+// The point of a shape that is furthest from its edge: the best place for a name to sit inside it.
+function pole(shape, keepAway = []) {
+  const edge = (px, py) => {
+    let inside = false, near = Infinity;
+    for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
+      const [ax, ay] = shape[i], [bx, by] = shape[j];
+      if ((ay > py) !== (by > py) && px < (bx - ax) * (py - ay) / (by - ay) + ax) inside = !inside;
+      const dx = bx - ax, dy = by - ay;
+      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+      near = Math.min(near, Math.hypot(px - ax - t * dx, py - ay - t * dy));
+    }
+    return inside ? Math.min(near, ...keepAway.map(f => Math.hypot(px - f.x, py - f.y))) : -near;
+  };
+  const xs = shape.map(p => p[0]), ys = shape.map(p => p[1]);
+  let x1 = Math.min(...xs), y1 = Math.min(...ys), w = Math.max(...xs) - x1, h = Math.max(...ys) - y1;
+  let best = { x: x1 + w / 2, y: y1 + h / 2, r: -Infinity };
+  for (let pass = 0; pass < 3; pass++) {  // a coarse grid, then finer ones round the best spot
+    for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+      const x = x1 + w * i / 16, y = y1 + h * j / 16, r = edge(x, y);
+      if (r > best.r) best = { x, y, r };
+    }
+    w /= 4; h /= 4; x1 = best.x - w / 2; y1 = best.y - h / 2;
+  }
+  return best;
+}
+
+// Where a country's name goes: inside the land shape with the most farms (the biggest if none), as far from the coast as possible.
+function labelSpot(rings, own) {
+  const shapes = rings.map(ring => ring.map(([x, y]) => [x, -y]));
+  const score = shape => {
+    const xs = shape.map(p => p[0]), ys = shape.map(p => p[1]);
+    const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
+    return [own.filter(f => f.x >= x1 && f.x <= x2 && f.y >= y1 && f.y <= y2).length, (x2 - x1) * (y2 - y1)];
+  };
+  const scored = shapes.map(shape => ({ shape, score: score(shape) })).sort((a, b) => b.score[0] - a.score[0] || b.score[1] - a.score[1]);
+  return pole(scored[0].shape, own);  // clear of the pins too, so the name does not sit on them
+}
+
+const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
+
+// The view that shows a box of map points, with a margin.
+function fit(xs, ys, margin, least) {
+  const box = svg.getBoundingClientRect(), aspect = box.width / box.height;
+  const w = Math.max(least, (Math.max(...xs) - Math.min(...xs)) * margin, (Math.max(...ys) - Math.min(...ys)) * margin * aspect);
+  return { x: (Math.max(...xs) + Math.min(...xs)) / 2 - w / 2, y: (Math.max(...ys) + Math.min(...ys)) / 2 - w / aspect / 2, w };
+}
+
+function glide(to, done) {
+  const box = svg.getBoundingClientRect(), aspect = box.width / box.height;
+  const from = { ...view };
+  // Longer for a bigger change of scale: about 1.2 s nearby, up to 2.4 s from the whole world.
+  const time = Math.min(2400, 1200 + 350 * Math.abs(Math.log2(to.w / from.w)));
+  let start = null;
+  const step = now => {
+    start ??= now;
+    const t = Math.min(1, (now - start) / time);
+    const eased = t * t * t * (t * (6 * t - 15) + 10);  // eases gently out of rest and back into it
+    const w = from.w * (to.w / from.w) ** eased;
+    // The centre moves in step with the width, so the target does not swing past the screen.
+    const s = Math.abs(to.w - from.w) > 0.01 ? (w - from.w) / (to.w - from.w) : eased;
+    const cx = from.x + from.w / 2 + (to.x + to.w / 2 - from.x - from.w / 2) * s;
+    const cy = from.y + from.w / aspect / 2 + (to.y + to.w / aspect / 2 - from.y - from.w / aspect / 2) * s;
+    view = { x: cx - w / 2, y: cy - w / aspect / 2, w };
+    if (focus) focus.t = eased;
+    draw();
+    if (t < 1) frame = requestAnimationFrame(step);
+    else done?.();
+  };
+  frame = requestAnimationFrame(step);
+}
+
+// Farms whose pins nearly touch (within `reach`) make one sub-region.
+function subRegions(own, reach) {
+  let groups = [];
+  for (const farm of own) {
+    const near = groups.filter(g => g.some(f => Math.hypot(f.x - farm.x, f.y - farm.y) < reach));
+    groups = [...groups.filter(g => !near.includes(g)), [farm, ...near.flat()]];
+  }
+  return groups;
+}
+
+function zoomCountry(country, event) {
+  stop();
+  const own = farms.filter(f => f.country === country);
+  // Mainland and the islands with farms; far islands such as the Galapagos would shrink everything.
+  const rings = Object.entries(world).filter(([name]) => countryName(name) === country).flatMap(([, r]) => r);
+  const bounds = ring => ({ x1: Math.min(...ring.map(p => p[0])), x2: Math.max(...ring.map(p => p[0])), y1: Math.min(...ring.map(p => -p[1])), y2: Math.max(...ring.map(p => -p[1])), size: ring.length });
+  const all = rings.map(bounds);
+  const largest = Math.max(...all.map(b => b.size));
+  const shown = all.filter(b => b.size === largest || own.some(f => f.x >= b.x1 && f.x <= b.x2 && f.y >= b.y1 && f.y <= b.y2));
+  const whole = fit([...shown.flatMap(b => [b.x1, b.x2]), ...own.map(f => f.x)], [...shown.flatMap(b => [b.y1, b.y2]), ...own.map(f => f.y)], 1.15, 3);
+
+  const box = svg.getBoundingClientRect(), unit = whole.w / box.width;
+  const found = subRegions(own, 24 * unit).filter(group => group.length > 1).map(group => {
+    const xs = group.map(f => f.x), ys = group.map(f => f.y);
+    const region = {
+      country, count: group.length,
+      cx: (Math.max(...xs) + Math.min(...xs)) / 2, cy: (Math.max(...ys) + Math.min(...ys)) / 2,
+      // 0.71 of the box (not half) so the loop goes round the corner pins too.
+      rx: (Math.max(...xs) - Math.min(...xs)) * 0.71 + 18 * unit, ry: (Math.max(...ys) - Math.min(...ys)) * 0.71 + 18 * unit,
+      area: group.find(f => f.area)?.area,
+    };
+    region.name = region.area ? region.area.replace(/\b\w/g, c => c.toUpperCase()) : group[0].region || country;
+    // The whole loop in view (it reaches about 1.15 times its radius), with room round it.
+    region.view = fit([region.cx - region.rx * 1.15, region.cx + region.rx * 1.15], [region.cy - region.ry * 1.15, region.cy + region.ry * 1.15], 1.3, 2);
+    region.d = looseLoop(region);
+    region.d2 = looseLoop(region, 1);
+    return region;
+  }).filter(region => region.view.w < whole.w * 0.7);  // only where zooming further helps
+  setRegions([]);
+  markCountry(country);
+  const spot = labelSpot(rings, own);
+  const name = country.toUpperCase();
+  const size = clamp(2 * spot.r / unit * 1.3 / (name.length * 0.7), 14, 30);
+  const centre = { x: whole.x + whole.w / 2, y: whole.y + whole.w * box.height / box.width / 2 };
+  focusLabel(name, event ? mapPoint(event) : centre, spot, size);
+  glide(whole, () => setRegions(found));
+}
+
+function zoomRegion(region, event) {
+  stop();
+  markCountry(null);  // the country's tint goes; the sub-region's comes
+  markRegion(region);
+  runRound([["path", { d: region.d }]]);
+  const name = region.name.toUpperCase();
+  const box = svg.getBoundingClientRect();
+  const size = clamp(2 * region.rx / (region.view.w / box.width) * 0.5 / (name.length * 0.7), 12, 26);
+  focusLabel(name, event ? mapPoint(event) : { x: region.cx, y: region.cy }, { x: region.cx, y: region.cy - region.ry * 0.72 }, size);
+  glide(region.view);
+}
+
+function zoom(factor, atX = 0.5, atY = 0.5) {
+  const w = Math.min(360, Math.max(1.5, view.w * factor));
+  const h = view.h * w / view.w;
+  view = { x: view.x + (view.w - w) * atX, y: view.y + (view.h - h) * atY, w, h };
+  draw();
+}
+
+let drag = null, moved = false;
+const fingers = new Map();  // touches on the map, for pinch zoom
+
+// The distance between two fingers and the point halfway between them.
+function pinch() {
+  const [a, b] = [...fingers.values()];
+  return { far: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
+svg.addEventListener("wheel", event => {
+  event.preventDefault();
+  stop();
+  const box = svg.getBoundingClientRect();
+  zoom(Math.exp(event.deltaY * 0.002), (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+}, { passive: false });
+svg.addEventListener("pointerdown", event => { tip.hidden = true; cancelAnimationFrame(frame); clearTimeout(timer); drag = { x: event.clientX, y: event.clientY, view: { ...view } }; moved = false;
+  if (event.pointerType !== "touch") return;
+  fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (fingers.size > 1) { drag = null; moved = true; }  // a pinch is not a click
+});
+for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, event => { drag = null; fingers.delete(event.pointerId); });
+// A click on nothing in particular puts everything back to normal.
+svg.addEventListener("click", event => {
+  if (moved || event.target.closest(".origin, .ring, .pin")) return;
+  if (active && insideRegion(active, mapPoint(event))) return;
+  clearAll();
+});
+window.addEventListener("pointermove", event => {
+  if (fingers.size === 2 && fingers.has(event.pointerId)) {
+    const before = pinch();
+    fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const now = pinch(), box = svg.getBoundingClientRect(), unit = view.w / box.width;
+    view.x -= (now.x - before.x) * unit;
+    view.y -= (now.y - before.y) * unit;
+    zoom(before.far / now.far, (now.x - box.left) / box.width, (now.y - box.top) / box.height);
+    return;
+  }
+  if (!drag) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (!moved && Math.hypot(dx, dy) < 4) return;
+  moved = true;
+  const unit = view.w / svg.getBoundingClientRect().width;
+  view.x = drag.view.x - dx * unit;
+  view.y = drag.view.y - dy * unit;
+  draw();
+});
+
+function beanList(farm) {
+  const roasters = Map.groupBy(farm.beans, b => b.roaster);
+  return [...roasters].sort().map(([roaster, beans]) => `<button type="button" class="farm-roaster" data-roaster="${escapeHtml(roaster)}" aria-pressed="${traced.has(roaster)}" title="Show this roaster's farms on the map" style="--roaster: ${roasterColor(roaster)}">${escapeHtml(roaster)}</button><ul>${beans.map(b =>
+    `<li><a href="${escapeHtml(b.url)}" target="_blank" rel="noopener">${escapeHtml(b.title)}</a>${b.available ? "" : " <span>sold out</span>"}</li>`).join("")}</ul>`).join("");
+}
+
+function trace(name) {
+  if (name === null) traced.clear();
+  else traced.has(name) ? traced.delete(name) : traced.add(name);
+  renderRoasters();
+  paintPins();
+  renderPanel();
+  draw();
+}
+
+function renderRoasters() {
+  const list = roasterMenu.querySelector(".farm-roaster-list");
+  list.replaceChildren();
+  for (const name of roasterNames()) {
+    const count = farms.filter(f => f.beans.some(b => b.roaster === name)).length;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "farm-roaster";
+    button.setAttribute("aria-pressed", traced.has(name));
+    button.style.setProperty("--roaster", roasterColor(name));
+    button.innerHTML = `${escapeHtml(name)} <span>${count}</span>`;
+    button.onclick = () => trace(name);
+    list.append(button);
+  }
+  if (traced.size) {
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "farm-clear";
+    clear.textContent = "Clear";
+    clear.onclick = () => trace(null);
+    list.append(clear);
+  }
+  roasterMenu.querySelector("summary").textContent = traced.size ? `Roasters (${traced.size})` : "Roasters";
+}
+
+function renderPinMenu() {
+  const list = document.querySelector("#farmPins .farm-roaster-list");
+  list.replaceChildren();
+  for (const [name, style] of Object.entries(PIN_STYLES)) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "farm-pin";
+    button.setAttribute("aria-pressed", name === pinStyle);
+    drawPin(make("svg", { viewBox: "-11 -12 22 24", width: 22, height: 24 }, button), name, [], 0, "menu-" + name);
+    button.append(style.label);
+    button.onclick = () => {
+      pinStyle = name;
+      localStorage.setItem("farmPin", name);
+      renderPinMenu();
+      paintPins();
+    };
+    list.append(button);
+  }
+}
+
+function renderPanel() {
+  const farm = farms.find(f => f.key === (picked || hovered));
+  panel.hidden = !farm;
+  if (!farm) return;
+  const where = [farm.region, farm.country].filter(Boolean).join(", ");
+  panel.innerHTML = `<button class="farm-close" type="button" aria-label="Close">&times;</button>
+    <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div>
+      ${farm.producers.size ? `<div class="farm-where">${escapeHtml([...farm.producers].join(", "))}</div>` : ""}</header>
+    <div class="farm-about">
+      <p class="farm-history">${escapeHtml(farm.history || "No history in the listings yet.")}</p>
+      <div class="farm-profile"><div><b>What it is about</b><span>Coming soon</span></div><div><b>Great if looking for</b><span>Coming soon</span></div></div>
+    </div>
+    <div class="farm-beans">${beanList(farm)}</div>`;
+  panel.querySelector(".farm-close").onclick = () => pick(null);
+  panel.querySelectorAll(".farm-roaster").forEach(button => { button.onclick = event => { event.stopPropagation(); picked ||= farm.key; trace(button.dataset.roaster); }; });
+}
+// A previewed card stays while the pointer is on it, and is pinned by clicking it.
+panel.onpointerenter = () => clearTimeout(leaveTimer);
+panel.onpointerleave = () => unhover();
+panel.addEventListener("click", event => { if (!picked && hovered && !event.target.closest("button, a")) pick(hovered); });
+
+// The floating card sits beside its pin; the other designs are placed by CSS.
+function place() {
+  panel.style.left = panel.style.top = "";
+  const farm = farms.find(f => f.key === (picked || hovered));
+  if (design !== "card" || !farm) return;
+  const box = svg.getBoundingClientRect(), unit = view.w / box.width;
+  const x = (farm.x - view.x) / unit, y = (farm.y - view.y) / unit;
+  const left = x + 18 + panel.offsetWidth > box.width ? x - 18 - panel.offsetWidth : x + 18;
+  panel.style.left = `${Math.max(8, left)}px`;
+  panel.style.top = `${Math.max(8, Math.min(y - 60, box.height - panel.offsetHeight - 8))}px`;
+}
+
+function pick(key) {
+  picked = key;
+  hovered = null;
+  tip.hidden = true;
+  renderPanel();
+  draw();
+}
+
+function setDesign(name) {
+  design = name;
+  hovered = null;
+  renderPanel();
+  localStorage.setItem("farmDesign", name);
+  stage.dataset.design = name;
+  for (const button of document.querySelectorAll("#farmDesigns button")) button.setAttribute("aria-pressed", button.dataset.design === name);
+  draw();
+}
+
+for (const [name, text] of DESIGNS) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.dataset.design = name;
+  button.textContent = text;
+  button.onclick = () => setDesign(name);
+  document.getElementById("farmDesigns").append(button);
+}
+document.getElementById("farmReset").onclick = () => {
+  stop();
+  clearAll();
+  setRegions([]);
+  const box = svg.getBoundingClientRect();
+  glide({ ...WORLD_VIEW, y: -4 - WORLD_VIEW.w * box.height / box.width / 2 });
+};
+new ResizeObserver(draw).observe(stage);
+
+window.renderFarms = async () => {
+  world ||= await (await fetch("world.json")).json();
+  farms = collect();
+  regions = [];
+  build();
+  renderRoasters();
+  renderPinMenu();
+  renderPanel();
+  setDesign(design);
+};
+})();

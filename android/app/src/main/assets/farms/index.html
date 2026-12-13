@@ -1,0 +1,57 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<link rel="stylesheet" href="farm.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+  /* Phone layout: the map fills the tab, the farm panel is a sheet at the bottom, no hover hints. */
+  html, body { margin: 0; height: 100%; overflow: hidden; font: 15px system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  .farm-stage { height: 100%; }
+  .farm-map { user-select: none; }
+  .farm-designs, .farm-tip { display: none !important; }
+  .farm-tools button, .farm-menu summary { min-height: 40px; box-sizing: border-box; }
+  .farm-menu summary { display: flex; align-items: center; }
+  .farm-roaster-list { max-height: 60vh; overflow-y: auto; }
+  #farmPins .farm-roaster-list { left: auto; right: 0; }
+  [data-design="side"] .farm-panel { top: auto; left: 0; right: 0; bottom: 0; width: auto; box-sizing: border-box; height: 43%; border-width: 1px 0 0; border-radius: 14px 14px 0 0; }
+  .farm-about { max-height: 30%; overflow-y: auto; flex: none; }
+  .farm-profile { display: none; }
+  .farm-close { font-size: 28px; padding: 4px 8px; }
+  .farm-map .pin .body { transform: scale(.8); }
+  /* Zoomed far out, pins would cover whole countries: shrink them and let taps reach the country. */
+  .far .farm-map .pin { pointer-events: none; }
+  .far .farm-map .pin .body { transform: scale(.45); }
+  .far .farm-map .pin-name { display: none; }
+</style>
+</head>
+<body>
+<div class="farm-stage" id="farmStage">
+  <svg class="farm-map" id="farmMap" aria-label="Map of coffee farms"></svg>
+  <div class="farm-tools"><div class="farm-designs" id="farmDesigns"></div><button type="button" id="farmReset">World</button>
+    <details class="farm-menu" id="farmRoasters"><summary>Roasters</summary><div class="farm-roaster-list"></div></details>
+    <details class="farm-menu" id="farmPins"><summary>Pins</summary><div class="farm-roaster-list"></div></details></div>
+  <div class="farm-tip" id="farmTip" hidden></div>
+  <div class="farm-panel" id="farmPanel" hidden></div>
+</div>
+<script>
+  // What farm-map.js expects from the page around it.
+  let allBeans = [];
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+</script>
+<script src="farm-map.js"></script>
+<script>
+  localStorage.setItem("farmDesign", "side");
+  fetch("beans.json").then(r => r.json()).then(beans => { allBeans = beans; window.renderFarms(); });
+  const map = document.getElementById("farmMap");
+  new MutationObserver(() => {
+    document.getElementById("farmStage").classList.toggle("far", map.viewBox.baseVal.width > 90);
+  }).observe(map, { attributeFilter: ["viewBox"] });
+  // Tapping outside an open menu closes it.
+  addEventListener("pointerdown", event => {
+    for (const menu of document.querySelectorAll(".farm-menu[open]")) if (!menu.contains(event.target)) menu.open = false;
+  });
+</script>
+</body>
+</html>
