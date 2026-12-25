@@ -55,7 +55,10 @@ const panel = document.getElementById("farmPanel");
 const tip = document.getElementById("farmTip");
 const roasterMenu = document.getElementById("farmRoasters");
 
+const farmKey = (name, country) => plain(name).replace(/\b(farm|finca|estate|fazenda|hacienda)\b/g, "").replace(/\s+/g, " ").trim() + "|" + country;
+
 // One farm per farm name and country; the producer stands in when no farm is named.
+// Farms come from the roasters' listings and from what the cafes pour (cafes.json).
 function collect() {
   const found = new Map();
   for (const b of allBeans) {
@@ -64,13 +67,19 @@ function collect() {
     const name = b.farm?.farm || (l.producer && !l.producer.includes(";") ? l.producer : null);
     if (!name || /smallholder|farmers|producers/i.test(name)) continue;  // a group, not a place
     const country = l.origins[0];
-    const key = plain(name).replace(/\b(farm|finca|estate|fazenda|hacienda)\b/g, "").replace(/\s+/g, " ").trim() + "|" + country;
-    if (!found.has(key)) found.set(key, { key, name, country, region: null, producers: new Set(), history: "", beans: [] });
+    const key = farmKey(name, country);
+    if (!found.has(key)) found.set(key, { key, name, country, region: null, producers: new Set(), history: "", beans: [], cafes: [] });
     const farm = found.get(key);
     farm.region ||= l.region;
     if (l.producer) farm.producers.add(l.producer);
     if ((b.farm?.history || "").length > farm.history.length) farm.history = b.farm.history;
     farm.beans.push(b);
+  }
+  for (const cafe of cafes) for (const coffee of cafe.coffees || []) {
+    if (!coffee.farm) continue;
+    const key = farmKey(coffee.farm, coffee.country);
+    if (!found.has(key)) found.set(key, { key, name: coffee.farm, country: coffee.country, region: coffee.region, producers: new Set(), history: "", beans: [], cafes: [] });
+    found.get(key).cafes.push({ cafe, coffee });
   }
   const taken = new Map();  // farms already placed at a spot, to fan the next ones around it
   return [...found.values()].sort((a, b) => b.beans.length - a.beans.length).filter(farm => {
@@ -246,11 +255,13 @@ function regionOf(f) {
 }
 
 // Clicking a farm goes straight to it, whatever country or region was picked before.
-function press(f) {
+// It never zooms out, except when `far`: coming from the other kind of pin.
+function press(f, far) {
   stop();
   clearAll();
   pick(f.key);
-  const least = Math.min(view.w, mode === "cafes" ? 0.4 : 5);
+  const close = mode === "cafes" ? 0.4 : 5;
+  const least = far ? close : Math.min(view.w, close);
   shown = () => fit([f.x], [f.y], 1, least);
   glide(shown());
 }
@@ -769,6 +780,22 @@ function beanList(farm) {
     `<li><a href="${escapeHtml(b.url)}" data-lot="${escapeHtml(b.id)}" target="_blank" rel="noopener" title="Show in Browse">${escapeHtml(b.title)}</a>${b.available ? "" : " <span>sold out</span>"}</li>`).join("")}</ul>`).join("");
 }
 
+// What the cafes pour from this farm, and what a cafe pours; each entry leads to the other side.
+const cafeList = farm => [...Map.groupBy(farm.cafes, c => c.cafe)].map(([cafe, poured]) =>
+  `<button type="button" class="farm-link" data-mode="cafes" data-key="${escapeHtml("cafe|" + cafe.name)}">${escapeHtml(cafe.name)}</button><ul>${poured.map(({ coffee }) =>
+    `<li>${escapeHtml(coffee.name)}<small>${escapeHtml(coffee.about)}</small></li>`).join("")}</ul>`).join("");
+const coffeeList = cafe => `<ul>${(cafe.coffees || []).map(c =>
+  `<li>${c.farm ? `<button type="button" class="farm-link" data-mode="farms" data-key="${escapeHtml(farmKey(c.farm, c.country))}">${escapeHtml(c.name)}</button>` : escapeHtml(c.name)}<small>${escapeHtml(`${c.country}. ${c.about}`)}</small></li>`).join("")}</ul>`;
+
+function linkPins() {
+  panel.querySelectorAll(".farm-link").forEach(link => {
+    link.onclick = event => {
+      event.stopPropagation();
+      setMode(link.dataset.mode).then(() => press(farms.find(f => f.key === link.dataset.key), true));
+    };
+  });
+}
+
 function trace(name) {
   if (name === null) traced.clear();
   else traced.has(name) ? traced.delete(name) : traced.add(name);
@@ -837,7 +864,9 @@ function renderPanel() {
       <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div></header>
       <div class="farm-about"><p class="farm-history">${escapeHtml(farm.note)}</p>
         ${farm.address ? `<p class="farm-address">${escapeHtml(farm.address)}</p>` : ""}
-        <a class="farm-maps" href="${escapeHtml(farm.link || "https://www.google.com/maps/search/?api=1&query=" + search)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
+        <a class="farm-maps" href="${escapeHtml(farm.link || "https://www.google.com/maps/search/?api=1&query=" + search)}" target="_blank" rel="noopener">Open in Google Maps</a></div>
+      ${farm.coffees ? `<div class="farm-beans">${coffeeList(farm)}</div>` : ""}`;
+    linkPins();
     panel.querySelector(".farm-close").onclick = () => { pick(null); refit(); };
     return;
   }
@@ -848,7 +877,8 @@ function renderPanel() {
       <p class="farm-history">${escapeHtml(farm.history || "No history in the listings yet.")}</p>
       <div class="farm-profile"><div><b>What it is about</b><span>Coming soon</span></div><div><b>Great if looking for</b><span>Coming soon</span></div></div>
     </div>
-    <div class="farm-beans">${beanList(farm)}</div>`;
+    <div class="farm-beans">${beanList(farm)}${farm.cafes.length ? `<h4 class="farm-cafes">Cafes</h4>${cafeList(farm)}` : ""}</div>`;
+  linkPins();
   panel.querySelector(".farm-close").onclick = () => { pick(null); refit(); };
   // The app opens the lot in Browse; the shop link stays for lots it does not list.
   panel.querySelectorAll("[data-lot]").forEach(link => { link.onclick = event => { if (window.openLot?.(link.dataset.lot)) event.preventDefault(); }; });
@@ -919,14 +949,16 @@ function showMode() {
   for (const button of modeButtons) button.setAttribute("aria-pressed", button.dataset.mode === mode);
   roasterMenu.hidden = mode === "cafes";  // cafes are not tied to roasters
 }
-for (const button of modeButtons) button.onclick = () => {
-  if (mode === button.dataset.mode) return;
-  mode = button.dataset.mode;
+function setMode(name) {
+  mode = name;
   localStorage.setItem("atlasMode", mode);
   stop();
   picked = hovered = null;
   traced.clear();
-  window.renderFarms().then(goHome);
+  return window.renderFarms();
+}
+for (const button of modeButtons) button.onclick = () => {
+  if (mode !== button.dataset.mode) setMode(button.dataset.mode).then(goHome);
 };
 new ResizeObserver(draw).observe(stage);
 

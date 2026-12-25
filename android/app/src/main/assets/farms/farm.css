@@ -85,4 +85,7 @@
   .farm-beans li { padding: 3px 0; }
   .farm-beans a { color: var(--text); }
   .farm-beans li span { color: var(--muted); }
+  .farm-beans li small { display: block; font-size: 12px; }
+  .farm-cafes { margin: 18px 0 6px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 14px; }
+  .farm-link { padding: 3px 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; text-decoration: underline; cursor: pointer; }
   .farm-close { position: absolute; top: 8px; right: 10px; border: 0; background: transparent; color: var(--muted); font-size: 22px; cursor: pointer; }
