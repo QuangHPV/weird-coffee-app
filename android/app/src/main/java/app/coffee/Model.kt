@@ -75,7 +75,7 @@ private fun JSONObject.text(key: String): String? = if (isNull(key)) null else o
 fun parseBeans(a: JSONArray): List<Bean> {
     val beans = (0 until a.length()).map { parseBean(a.getJSONObject(it)) }
     val latest = beans.maxOfOrNull { it.lastSeen } ?: ""
-    beans.forEach { it.isNew = it.firstSeen == latest }
+    beans.forEach { it.isNew = !it.soldOut && it.firstSeen == latest }
     return beans
 }
 

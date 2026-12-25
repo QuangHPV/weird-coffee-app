@@ -64,20 +64,28 @@ private fun needsPage(source: Source, product: JSONObject): Boolean {
 /** The Mac only reads text out of the page body, so scripts and styles can go. */
 private fun slim(html: String) = html.replace(Regex("<(script|style)[^>]*>[\\s\\S]*?</\\1>", RegexOption.IGNORE_CASE), " ")
 
+/** The part of a Wix page that lists each size with its price and stock. */
+private fun wixSizes(html: String): String {
+    val start = html.indexOf("\"productItems\":[")
+    val end = html.indexOf("\"productType\"", maxOf(start, 0))
+    return if (start < 0 || end < 0) "" else html.substring(start, end)
+}
+
 suspend fun readFeed(source: Source, wait: suspend (Long) -> Unit): Map<String, String> {
     if (source.platform == "squarespace") {
         val url = "${source.url}${source.path}?format=json-pretty"
         return mapOf(url to get(url))
     }
     if (source.platform == "wix") {
-        // No feed: the store sitemap, then each product page's JSON-LD (the Mac reads only that).
+        // No feed: the store sitemap, then each product page's JSON-LD and sizes (the Mac reads only those).
         val sitemap = "${source.url}/store-products-sitemap.xml"
         val found = LinkedHashMap<String, String>()
         found[sitemap] = get(sitemap)
         val ld = Regex("<script type=\"application/ld\\+json\"[^>]*>[\\s\\S]*?</script>")
         for (loc in Regex("<loc>([^<]+)</loc>").findAll(found.getValue(sitemap)).map { it.groupValues[1] }.toList()) {
             wait(RELAY_PAUSE_MS)
-            found[loc] = ld.findAll(get(loc)).joinToString("\n") { it.value }
+            val html = get(loc)
+            found[loc] = ld.findAll(html).joinToString("\n") { it.value } + "\n" + wixSizes(html)
         }
         return found
     }
@@ -85,7 +93,7 @@ suspend fun readFeed(source: Source, wait: suspend (Long) -> Unit): Map<String, 
     val all = mutableListOf<JSONObject>()
     var page = 1
     while (true) {
-        val url = "${source.url}${source.collection}/products.json?limit=250&page=$page"
+        val url = "${source.url}${source.collection}/products.json?limit=250&page=$page&currency=SGD"
         val products = runCatching { JSONObject(get(url)).getJSONArray("products") }.getOrElse {
             if (it is FeedError) throw it else throw FeedError("No product list")
         }
