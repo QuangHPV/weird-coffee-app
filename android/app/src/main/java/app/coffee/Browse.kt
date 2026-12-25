@@ -61,20 +61,21 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit) {
     val listState = rememberLazyListState()
     LaunchedEffect(vm.focusId) {
         val at = shown.indexOfFirst { it.id == vm.focusId }
-        if (at >= 0) listState.scrollToItem(1 + vm.replacements.size + at)
+        if (at >= 0) listState.scrollToItem(2 + (if (vm.filters.search.isBlank()) vm.replacements.size else 0) + at)
     }
     LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item { Field(vm.filters.search, { vm.filters = vm.filters.copy(search = it.take(200)); vm.focusId = null }, placeholder = "Search lots") }
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt("${shown.size} ${if (shown.size == 1) "bean" else "beans"}", size = 15f, weight = 700)
                 Spacer(Modifier.width(12.dp))
-                Chip("Archived", if (vm.filters.showArchived) "on" else "", { vm.filters = vm.filters.copy(showArchived = !vm.filters.showArchived); vm.focusId = null }, count = archived.toString())
+                Chip("Disliked", if (vm.filters.showArchived) "on" else "", { vm.filters = vm.filters.copy(showArchived = !vm.filters.showArchived); vm.focusId = null }, count = archived.toString())
                 Spacer(Modifier.weight(1f))
                 IconBtn(Icons.Filters, if (vm.filters.custom) "Open filters, custom selection active" else "Open filters", openFilters, boxed = true,
                     tint = if (vm.filters.custom) p.accent else p.muted, size = 40.dp, badge = vm.filters.custom)
             }
         }
-        items(vm.replacements, key = { "r" + it.oldId + it.newId }) { r -> ReplacementCard(r, byId, true) { vm.decide(r, it) } }
+        if (vm.filters.search.isBlank()) items(vm.replacements, key = { "r" + it.oldId + it.newId }) { r -> ReplacementCard(r, byId, true) { vm.decide(r, it) } }
         items(shown, key = { it.id }) { bean ->
             BeanCard(
                 bean, bean.id in vm.ranking, stale[bean.roaster], true,
@@ -84,8 +85,8 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit) {
         }
         if (shown.isEmpty()) item {
             Column(Modifier.padding(vertical = 28.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Heading(if (vm.filters.showArchived) "Nothing archived yet" else "No beans here yet", size = 20f)
-                Muted(if (vm.filters.showArchived) "Archive a bean to keep it out of Browse." else "Try another filter or choose more roasters.")
+                Heading(if (vm.filters.search.isNotBlank()) "No lot with that name" else if (vm.filters.showArchived) "Nothing disliked yet" else "No beans here yet", size = 20f)
+                if (vm.filters.search.isBlank() && !vm.filters.showArchived) Muted("Try another filter or choose more roasters.")
                 Spacer(Modifier.padding(4.dp))
                 Btn("Open filters", openFilters, Modifier.width(150.dp))
             }

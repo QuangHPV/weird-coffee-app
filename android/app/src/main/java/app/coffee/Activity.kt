@@ -43,7 +43,7 @@ import androidx.compose.ui.text.withStyle
 import org.json.JSONObject
 
 /** New and restocked are green, sold out and gone are red, as on the Mac. */
-private fun eventTone(kind: String, p: Palette) = if (kind == "new" || kind == "restocked") p.yes else p.no
+private fun eventTone(kind: String, p: Palette) = when (kind) { "new", "restocked" -> p.yes; "updated" -> p.accent; else -> p.no }
 
 /** "Manual, 2 new, 1 sold out" with each change in its color. */
 private fun runSummary(run: Run, roasters: Set<String>, p: Palette): AnnotatedString = buildAnnotatedString {
@@ -211,8 +211,9 @@ fun RunDetail(vm: AppState, run: Run, onBack: () -> Unit) {
                             Muted(e.roaster, size = 12f)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Txt(e.title, Modifier.weight(1f), size = 14.5f, weight = 550)
-                                if (byId[e.beanId]?.archived == true) Tag("Archived")
+                                if (byId[e.beanId]?.archived == true) Tag("Disliked")
                             }
+                            if (e.detail.isNotEmpty()) Txt(e.detail, size = 13f, weight = 600)
                         }
                     }
                 }

@@ -104,7 +104,7 @@ fun BacklogScreen(vm: AppState) {
     val firstWeeks = weeks.keys.take(2).toSet()
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { Field(query, { query = it }, placeholder = "Search", size = 14.5f) }
             IconBtn(Icons.Plus, "New task", { adding = true }, boxed = true, tint = p.action, size = 44.dp)
         }
@@ -121,10 +121,10 @@ fun BacklogScreen(vm: AppState) {
             }
         }
         Hairline()
-        if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tags.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (t in tags.take(24)) Chip(t, if (tag == t) "on" else "", { tag = if (tag == t) null else t })
         }
-        LazyColumn(contentPadding = PaddingValues(12.dp, 6.dp, 12.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (folder == "done") {
                 for ((week, list) in weeks) {
                     val isOpen = if (week in firstWeeks) week !in folded else week in opened
@@ -149,8 +149,8 @@ private fun TaskRow(task: Task, onOpen: () -> Unit) {
     val p = LocalPalette.current
     val preview = task.body.lines().firstOrNull { it.isNotBlank() }?.trim()?.removePrefix("- ")?.removePrefix("[ ] ")?.removePrefix("[x] ")
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(p.text.copy(alpha = .04f)).tap(true, onOpen).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp)).background(p.text.copy(alpha = .04f)).tap(true, onOpen).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(verticalAlignment = Alignment.Top) {
             TxtA(tagged(task.title, p.tag), Modifier.weight(1f), size = 15f, weight = 650, maxLines = 3, lineHeight = 20f)
@@ -228,7 +228,7 @@ private fun TaskEditor(vm: AppState, task: Task, onClose: () -> Unit) {
                 }, tint = p.yes, boxed = task.doneAt == null)
                 IconBtn(Icons.Trash, "Delete task", { confirmDelete = true }, tint = p.no)
             }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Muted(listOfNotNull(
                     DateTimeFormatter.ofPattern("MMM d, yyyy").format((instantOrNull(task.created) ?: Instant.now()).atZone(ZoneId.systemDefault())), task.author,
                     if (task.doneAt != null) "Done" else null,
@@ -344,7 +344,7 @@ fun Markdown(text: String, onToggle: ((Int) -> Unit)?) {
                     val done = check.groupValues[1] != " "
                     Row(Modifier.fillMaxWidth().padding(start = pad).then(if (onToggle != null) Modifier.tap(true) { onToggle(index) } else Modifier), verticalAlignment = Alignment.Top) {
                         Box(Modifier.padding(top = 2.dp)) { Box(
-                            Modifier.size(18.dp).clip(RoundedCornerShape(5.dp)).background(if (done) p.yes else Color.Transparent).border(1.5.dp, if (done) p.yes else p.line, RoundedCornerShape(5.dp)),
+                            Modifier.size(18.dp).clip(RoundedCornerShape(3.dp)).background(if (done) p.yes else Color.Transparent).border(1.5.dp, if (done) p.yes else p.line, RoundedCornerShape(3.dp)),
                             contentAlignment = Alignment.Center,
                         ) { if (done) Glyph(Icons.Check, p.panel, 13.dp) } }
                         Spacer(Modifier.width(10.dp))

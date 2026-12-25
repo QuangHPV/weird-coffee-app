@@ -25,6 +25,7 @@ class Bean(
 ) {
     val soldOut get() = !available || gone
     var isNew = false   // first seen in the latest scan
+    fun disliked(on: Boolean) = Bean(id, roaster, title, url, price, grams, per100g, available, gone, firstSeen, on, label, lastSeen, farm).also { it.isNew = isNew }
     /** Has a pin on the Farms map: one origin the map knows, and a named farm or producer (farm-map.js, collect). */
     val onMap: Boolean get() {
         val l = label ?: return false
@@ -137,7 +138,7 @@ data class Filters(
     val brews: Set<String> = emptySet(),
     val sort: String = "per100g",
 ) {
-    val custom get() = this != Filters()
+    val custom get() = copy(search = "") != Filters()
 }
 
 private fun values(bean: Bean, field: String): List<String> {
@@ -156,8 +157,11 @@ private fun fitsFlavour(label: Label?, f: Filters): Boolean {
 /** skip is "origins", "process", "roaster" or "flavour" when counting how many beans one field would match. */
 fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, skip: String? = null): Boolean {
     if (bean.roaster !in roasters) return false
+    // A search looks through every lot by name, whatever the filters say.
+    val search = f.search.trim().lowercase()
+    if (search.isNotEmpty()) return search.split(Regex("\\s+")).all { it in "${bean.title} ${bean.roaster}".lowercase() }
     if (bean.archived != f.showArchived) return false
-    if (f.inStock && bean.soldOut) return false
+    if (f.inStock && !f.showArchived && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 120 && per200(bean.per100g) > f.max) return false
     if (skip != "roaster" && f.shops.any { it in roasters } && bean.roaster !in f.shops) return false
@@ -169,12 +173,6 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
             val roast = ROAST_LEVELS.indexOf(bean.label.roast.lowercase())
             if (roast < f.roastMin || roast > f.roastMax) return false
         }
-    }
-    val search = f.search.trim().lowercase()
-    if (search.isNotEmpty()) {
-        val text = (listOf(bean.title, bean.roaster) + values(bean, "origins") + values(bean, "process") + (bean.label?.notes ?: emptyList()))
-            .joinToString(" ").lowercase()
-        if (search !in text) return false
     }
     if (skip != "origins" && f.origins.isNotEmpty() && values(bean, "origins").none { it in f.origins }) return false
     if (skip != "process" && !exprMatches(f.expr, values(bean, "process"))) return false
@@ -246,7 +244,7 @@ fun wishShows(bean: Bean?, level: Int, stale: Set<String>): Boolean {
 
 // ---- activity runs ----
 
-class Event(val beanId: String, val roaster: String, val title: String, val url: String, val kind: String)
+class Event(val beanId: String, val roaster: String, val title: String, val url: String, val kind: String, val detail: String)
 class QueueEntry(val roaster: String, val status: String, val resolved: Boolean)
 
 class Run(val raw: JSONObject) {
@@ -257,7 +255,7 @@ class Run(val raw: JSONObject) {
     val source: String = raw.optString("source")
     val labeledCount = raw.optInt("labeled_count")
     val events = raw.optJSONArray("events")?.let { a ->
-        (0 until a.length()).map { val e = a.getJSONObject(it); Event(e.optString("bean_id"), e.optString("roaster"), e.optString("title"), e.optString("url"), e.optString("event")) }
+        (0 until a.length()).map { val e = a.getJSONObject(it); Event(e.optString("bean_id"), e.optString("roaster"), e.optString("title"), e.optString("url"), e.optString("event"), if (e.isNull("detail")) "" else e.optString("detail")) }
     } ?: emptyList()
     val queue = raw.optJSONArray("queue")?.let { a ->
         (0 until a.length()).map { val e = a.getJSONObject(it); QueueEntry(e.optString("roaster"), e.optString("status"), e.optBoolean("resolved")) }
@@ -265,7 +263,7 @@ class Run(val raw: JSONObject) {
     fun changes(roasters: Set<String>) = events.filter { it.kind != "archived_checked" && it.roaster in roasters }
 }
 
-val EVENT_LABELS = listOf("new" to "New", "sold_out" to "Sold out", "gone" to "Gone", "restocked" to "Restocked")
+val EVENT_LABELS = listOf("new" to "New", "updated" to "Updated", "sold_out" to "Sold out", "gone" to "Gone", "restocked" to "Restocked")
 
 fun runSource(run: Run) = if (run.legacy) "Earlier scan" else when (run.source) { "manual" -> "Manual"; "recovery" -> "Retry"; else -> "Daily" }
 
@@ -289,9 +287,9 @@ fun runPlan(run: Run): Pair<String, List<Triple<String, String, String>>>? {
     if (run.queue.isEmpty()) return null
     val rows = run.queue.map {
         when {
-            it.status == "ok" -> Triple(it.roaster, "ok", "Updated")
+            it.status == "ok" -> Triple(it.roaster, "ok", "Checked")
             it.status == "failed" -> Triple(it.roaster, "failed", "Could not be read")
-            it.resolved -> Triple(it.roaster, "ok", "Updated later")
+            it.resolved -> Triple(it.roaster, "ok", "Checked later")
             else -> Triple(it.roaster, "waiting", "Not updated")
         }
     }

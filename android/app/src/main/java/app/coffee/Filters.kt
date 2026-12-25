@@ -106,12 +106,11 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
 
     Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Heading("Filters", Modifier.weight(1f), size = 22f)
-        Btn("Reset filters", { f = Filters() }, Modifier.height(40.dp), enabled = f.custom)
+        Btn("Reset filters", { f = Filters(search = f.search) }, Modifier.height(40.dp), enabled = f.custom)
         IconBtn(Icons.Close, "Cancel and close filters", onClose)
     }
     Hairline(Modifier.padding(top = 8.dp))
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
-        Section("Search") { Field(f.search, { f = f.copy(search = it.take(200)) }, placeholder = "Bean, roaster, origin…") }
         Section("Flavour") {
             val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "flavour") }
             FlavourWheel(f.flavours, { keys -> pool.count { hasFlavour(it, keys, f.includeMinor) } }, { f = f.copy(flavours = it) })
@@ -125,7 +124,7 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
         Column(Modifier.padding(top = 10.dp)) {
             CheckRow("In stock only", f.inStock, { f = f.copy(inStock = it) })
             CheckRow("Surely in-stock lots only", f.trustedOnly, { f = f.copy(trustedOnly = it) })
-            CheckRow("Archived beans", f.showArchived, { f = f.copy(showArchived = it) })
+            CheckRow("Disliked beans", f.showArchived, { f = f.copy(showArchived = it) })
         }
         Section("Roast") {
             RoastRange(listOf("Light", "Medium", "Dark"), f.roastMin, f.roastMax) { low, high -> f = f.copy(roastMin = low, roastMax = high) }

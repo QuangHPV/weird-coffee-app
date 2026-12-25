@@ -192,8 +192,8 @@ fun BeanCard(
                         Modifier.onGloballyPositioned { heartAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) },
                         tint = if (saved) p.no else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp, glyphScale = pop.value,
                     )
-                    IconBtn(if (bean.archived) Icons.Unarchive else Icons.Archive, if (bean.archived) "Restore: ${bean.title}" else "Archive: ${bean.title}", onArchive,
-                        enabled = enabled, size = 38.dp, iconSize = 19.dp)
+                    IconBtn(if (bean.archived) Icons.DislikeFilled else Icons.Dislike, if (bean.archived) "Remove dislike: ${bean.title}" else "Dislike: ${bean.title}", onArchive,
+                        tint = if (bean.archived) p.text else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp)
                 }
                 val l = bean.label
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp), itemVerticalAlignment = Alignment.CenterVertically) {

@@ -35,7 +35,14 @@ class Outbox(private val file: File) {
                 next.add(op)
             }
             "roasters" -> { next.removeAll { it.getString("op") == "roasters" }; next.add(op) }
-            "archive" -> { next.removeAll { it.getString("op") == "archive" && it.getString("id") == op.getString("id") }; next.add(op) }
+            "archive" -> {
+                next.removeAll { it.getString("op") == "archive" && it.getString("id") == op.getString("id") }
+                // A dislike takes the bean off the Wish list, so a waiting Wish list change must forget it.
+                if (op.getBoolean("archived")) next.filter { it.getString("op") == "ranking" }.forEach { r ->
+                    for (key in listOf("ids", "base")) r.put(key, without(r.getJSONArray(key), op.getString("id")))
+                }
+                next.add(op)
+            }
             "task_add" -> next.add(op)
             "task_edit" -> {
                 val id = op.getString("id")
@@ -63,6 +70,8 @@ class Outbox(private val file: File) {
         save()
     }
 }
+
+private fun without(ids: JSONArray, id: String) = JSONArray((0 until ids.length()).map { ids.getString(it) }.filter { it != id })
 
 /** Sets the given fields on a task. A null lane means Inbox, so the key is removed. */
 fun applyFields(task: JSONObject, fields: JSONObject) {

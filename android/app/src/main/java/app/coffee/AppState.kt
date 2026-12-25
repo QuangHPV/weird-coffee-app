@@ -226,9 +226,14 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
     private fun applyLocal(op: JSONObject) {
         when (op.getString("op")) {
-            "ranking" -> ranking = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
-            "archive" -> beans = beans.map {
-                if (it.id == op.getString("id")) Bean(it.id, it.roaster, it.title, it.url, it.price, it.grams, it.per100g, it.available, it.gone, it.firstSeen, op.getBoolean("archived"), it.label, it.lastSeen, it.farm).also { b -> b.isNew = it.isNew } else it
+            "ranking" -> {      // a heart removes the dislike
+                ranking = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
+                beans = beans.map { if (it.archived && it.id in ranking) it.disliked(false) else it }
+            }
+            "archive" -> {      // a dislike removes the heart
+                val id = op.getString("id")
+                beans = beans.map { if (it.id == id) it.disliked(op.getBoolean("archived")) else it }
+                if (op.getBoolean("archived")) { ranking = ranking - id; syncedRanking = syncedRanking - id }
             }
             "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             "task_add" -> tasks = tasks + parseTask(op.getJSONObject("task"))
@@ -274,7 +279,10 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private suspend fun send(op: JSONObject) {
         when (op.getString("op")) {
             "ranking" -> sendRanking(op)
-            "archive" -> api.obj("/api/archive", "PUT", JSONObject().put("id", op.getString("id")).put("archived", op.getBoolean("archived")))
+            "archive" -> {
+                api.obj("/api/archive", "PUT", JSONObject().put("id", op.getString("id")).put("archived", op.getBoolean("archived")))
+                if (op.getBoolean("archived")) syncedRanking = syncedRanking - op.getString("id")
+            }
             "roasters" -> api.obj("/api/roasters", "PUT", JSONObject().put("roasters", op.getJSONArray("names")))
             "decide" -> try {
                 api.obj("/api/replacements/decide", "POST", JSONObject().put("old_id", op.getString("old")).put("new_id", op.getString("new")).put("accept", op.getBoolean("accept")))
