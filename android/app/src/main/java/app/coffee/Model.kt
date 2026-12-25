@@ -202,10 +202,10 @@ class Source(
     fun ageMs(now: Instant = Instant.now()): Long? = lastOk?.let { maxOf(0, now.toEpochMilli() - it.toEpochMilli()) }
     val upToDate get() = ageMs().let { it != null && it <= FRESH_MS }
     val locked get() = !status.isNullOrBlank() && status != "ok"
-    val state: String get() {
-        val now = Instant.now()
-        return if (locked) (if (nextTry != null && nextTry.isAfter(now)) "paused" else "suggested") else if (upToDate) "ok" else "old"
-    }
+    /** Old enough to mention: not read for two weeks. */
+    val late get() = ageMs().let { it == null || it >= 2 * FRESH_MS }
+    /** 1 right after a read, 0 after 30 days. */
+    val freshness get() = ageMs()?.let { (1f - it / (30 * 86400000f)).coerceAtLeast(0f) } ?: 0f
 }
 
 fun instantOrNull(text: String?): Instant? = runCatching { Instant.parse(text) }.getOrNull()
@@ -229,18 +229,11 @@ fun ageText(ms: Long?): String {
     return if (hours < 48) "$hours h" else "${hours / 24} days"
 }
 
-class Health(val tone: String, val title: String, val detail: String)
-
-fun healthSummary(sources: List<Source>): Health {
-    val stale = sources.filter { !it.upToDate }
-    val paused = sources.filter { it.locked }
-    if (stale.isEmpty() && paused.isEmpty()) return Health("ok", "All roasters up to date", "")
-    val oldest = stale.maxOfOrNull { it.ageMs() ?: 14 * 86400000L } ?: 0L
-    return Health(
-        if (oldest >= 14 * 86400000L) "down" else "warn",
-        if (stale.isNotEmpty()) "${stale.size} of ${sources.size} roasters out of date" else "${paused.size} of ${sources.size} roasters paused",
-        if (stale.isNotEmpty()) "Oldest data is ${ageText(oldest)} old" else "",
-    )
+/** "now", "5 h" or "14 d", for a chip. */
+fun shortAge(ms: Long?): String {
+    if (ms == null) return "new"
+    val hours = ms / 3600000
+    return if (hours < 1) "now" else if (hours < 24) "$hours h" else "${hours / 24} d"
 }
 
 val WISH_LEVELS = listOf("Surely in stock", "+ Sold out", "Everything")

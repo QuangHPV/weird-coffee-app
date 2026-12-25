@@ -154,7 +154,7 @@ private fun firstSeen(value: String): String? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BeanCard(
-    bean: Bean, saved: Boolean, stale: Source?, staleOn: Boolean, enabled: Boolean,
+    bean: Bean, saved: Boolean, stale: Source?, enabled: Boolean,
     onHeart: () -> Unit, onArchive: () -> Unit, modifier: Modifier = Modifier, rail: (@Composable () -> Unit)? = null,
 ) {
     val p = LocalPalette.current
@@ -172,14 +172,10 @@ fun BeanCard(
         }
         firstShown = false
     }
-    Surface(modifier, bar = if (neutral) flavour?.color else null, stale = staleOn, tint = flavour?.color) {
+    Surface(modifier, bar = if (neutral) flavour?.color else null, tint = flavour?.color) {
         Row(if (rail != null) Modifier.height(IntrinsicSize.Min) else Modifier) {
             rail?.invoke()
-            Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp).then(if (staleOn) Modifier.alpha(.78f) else Modifier), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                if (staleOn) Txt(
-                    if (stale?.lastOk == null) "Roaster never read" else "Roaster out of date, read ${ageText(stale.ageMs())} ago",
-                    size = 12f, weight = 700, color = p.no,
-                )
+            Column(Modifier.weight(1f).padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Row(verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Txt(bean.roaster, size = 13f, weight = 600, color = if (neutral && flavour != null) flavour.color else p.accent)
@@ -237,6 +233,7 @@ fun BeanCard(
                         Muted("First seen $it", size = 11f)
                     }
                 }
+                if (stale?.late == true) Txt(if (stale.lastOk == null) "Never checked" else "Checked ${ageText(stale.ageMs())} ago", size = 11f, weight = 650, color = p.warn)
             }
         }
     }

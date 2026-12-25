@@ -39,7 +39,7 @@
 <body>
 <div class="farm-stage" id="farmStage">
   <svg class="farm-map" id="farmMap" aria-label="Map of coffee farms"></svg>
-  <div class="farm-tools"><button type="button" id="farmDesign"></button><button type="button" id="farmReset" title="World" aria-label="World"></button>
+  <div class="farm-tools"><div class="farm-mode" id="farmMode"><button type="button" data-mode="farms">Farms</button><button type="button" data-mode="cafes">Cafes</button></div><button type="button" id="farmDesign"></button><button type="button" id="farmReset" title="World" aria-label="World"></button>
     <details class="farm-menu" id="farmRoasters"><summary>Roasters</summary><div class="farm-roaster-list"></div></details>
     <details class="farm-menu" id="farmPins"><summary>Pins</summary><div class="farm-roaster-list"></div></details></div>
   <div class="farm-tip" id="farmTip" hidden></div>

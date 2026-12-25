@@ -9,7 +9,7 @@ echo "$code" > version.code
 # The Farms map is the Mac page's own map: copy it in, with its styles.
 web=../../desktop/console/web
 if [ -d "$web" ]; then
-  cp "$web/farm-map.js" "$web/world.json" app/src/main/assets/farms/
+  cp "$web/farm-map.js" "$web/world.json" "$web/cafes.json" app/src/main/assets/farms/
   grep -E '^  (\.farm|\[data-design|@keyframes farm)' "$web/index.html" > app/src/main/assets/farms/farm.css
 fi
 ./gradlew :app:assembleRelease -q

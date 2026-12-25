@@ -1,0 +1,6 @@
+[
+  {"name": "ACID8", "city": "Hanoi", "country": "Vietnam", "at": [105.8455, 21.0222], "address": "34 Ha Hoi, Hoan Kiem", "note": "The best one in Hanoi right now, alongside Eland."},
+  {"name": "Eland Coffee", "city": "Hanoi", "country": "Vietnam", "at": [105.822, 21.075], "address": "171 Nhat Chieu, Tay Ho, and 111B2 Nghia Tan, Cau Giay", "link": "https://share.google/4L0B5Bh1iqBSfMeXq", "note": "The best in Hanoi right now, alongside ACID8."},
+  {"name": "Apartment Coffee", "city": "Singapore", "country": "Singapore", "at": [103.8498, 1.3041], "address": "139 Selegie Road, #01-01", "note": "In Singapore, this one for sure."},
+  {"name": "Venture Drive Coffee", "city": "Singapore", "country": "Singapore", "at": [103.8172, 1.2838], "address": "Bukit Merah Central, and NTU", "note": "Great espressos, because they offer it on the rocks."}
+]

@@ -25,7 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.graphics.Color
@@ -54,15 +56,6 @@ private fun runSummary(run: Run, roasters: Set<String>, p: Palette): AnnotatedSt
         if (i > 0) append(", ")
         withStyle(SpanStyle(color = eventTone(kind, p), fontWeight = FontWeight.Bold)) { append("$count $label") }
     }
-}
-
-private val ORDER = mapOf("suggested" to 0, "paused" to 1, "old" to 2, "ok" to 3)
-
-private fun stateText(s: Source) = when (s.state) {
-    "suggested" -> "Scan suggested now"
-    "paused" -> "Paused, try after ${s.nextTry?.let { activityDay(it.toString()) } ?: "later"}"
-    "old" -> "Not updated in a week"
-    else -> "Up to date"
 }
 
 @Composable
@@ -127,68 +120,45 @@ private fun LiveRun(run: JSONObject) {
     }
 }
 
-/** One row per roaster: a dot for its state, a strip of recent results, its age, and a tick to pick it for a scan. */
+/** One chip per roaster: tap to pick it, and one button scans the picked ones. The line under the name is full right after a read and empty after a month. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SourcePanel(vm: AppState) {
-    val p = LocalPalette.current
-    val sources = vm.followedSources
-    val stale = sources.filter { it.locked || !it.upToDate }
-    val choice = vm.scanChoice.ifEmpty { if (stale.isNotEmpty()) "stale" else "mine" }
-    var picked by remember { mutableStateOf(setOf<String>()) }   // the custom selection
-    val chosen = when (choice) { "stale" -> stale; "mine" -> sources; "all" -> vm.sources; else -> vm.sources.filter { it.roaster in picked } }.map { it.roaster }.toSet()
-    // "All" and "Custom" list every roaster, the other choices the followed ones.
-    val list = (if (choice == "all" || choice == "custom") vm.sources else sources).sortedWith(compareBy<Source> { ORDER[it.state] ?: 9 }.thenByDescending { it.ageMs() ?: Long.MAX_VALUE })
-    if (list.isEmpty()) return
-    val health = healthSummary(sources)
-    val share = sources.count { it.upToDate && !it.locked }.toFloat() / sources.size
-    val tone = if (health.tone == "ok") p.yes else Color.hsv(share * 125f, .55f, if (p.dark) .75f else .62f)
+    if (vm.sources.isEmpty()) return
+    val followed = vm.followedSources
+    val others = vm.sources.filter { it !in followed }
+    var picks by remember { mutableStateOf<Set<String>?>(null) }   // until something is tapped: your roasters
+    var more by remember { mutableStateOf(false) }
+    val picked = picks ?: followed.map { it.roaster }.toSet()
+    val names = vm.sources.map { it.roaster }.filter { it in picked }
     val busy = vm.busy || vm.running != null
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).background(lerp(p.panel, tone, .09f)).border(1.dp, lerp(p.line, tone, .42f), RoundedCornerShape(6.dp)),
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (s in followed + others.filter { more || it.roaster in picked }) {
+                val on = s.roaster in picked
+                SourceChip(s, on, !busy) { picks = if (on) picked - s.roaster else picked + s.roaster }
+            }
+            if (others.isNotEmpty()) Chip(if (more) "Less" else "${others.size} more", "", { more = !more }, Modifier.height(44.dp))
+        }
+        Btn("Scan ${names.size}", { vm.scanFromPhone(names) }, enabled = !busy && names.isNotEmpty(), primary = true)
+        if (vm.relayNote.isNotBlank()) Txt(vm.relayNote, size = 12.5f)
+    }
+}
+
+@Composable
+private fun SourceChip(s: Source, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val shape = RoundedCornerShape(6.dp)
+    val tone = if (s.locked) p.no else if (s.late) p.warn else p.yes
+    Row(
+        Modifier.height(44.dp).clip(shape).background(p.panel)
+            .drawBehind { drawRect(tone, Offset(0f, size.height - 3.dp.toPx()), Size(size.width * s.freshness, 3.dp.toPx())) }
+            .border(if (on) 2.dp else 1.dp, if (on) p.text else p.line, shape).tap(enabled, onClick).padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pulse(tone, 10.dp, animate = health.tone == "down")
-                Column(Modifier.weight(1f)) {
-                    Txt(health.title, size = 15f, weight = 700)
-                    if (health.detail.isNotBlank()) Muted(health.detail, size = 12.5f)
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((key, label) in listOf("stale" to "Out of date (${stale.size})", "mine" to "My roasters (${sources.size})", "all" to "All roasters (${vm.sources.size})", "custom" to "Custom")) {
-                    Chip(label, if (choice == key) "on" else "", { if (key == "custom" && choice != key) picked = chosen; vm.chooseScan(key) })
-                }
-            }
-            Btn("Scan ${chosen.size} ${if (chosen.size == 1) "roaster" else "roasters"}", { vm.scanFromPhone(chosen.toList()) }, enabled = !busy && chosen.isNotEmpty(), primary = true)
-            if (vm.relayNote.isNotBlank()) Muted(vm.relayNote, size = 12.5f)
-        }
-        for (s in list) {
-            Hairline()
-            val dot = when (s.state) { "suggested" -> p.ready; "paused" -> p.no; "old" -> p.warn; else -> p.yes }
-            val on = s.roaster in chosen
-            Row(
-                Modifier.fillMaxWidth().background(if (on) p.accent.copy(alpha = .09f) else Color.Transparent)
-                    .alpha(if (on) 1f else .5f).tap(!busy) { picked = if (on) chosen - s.roaster else chosen + s.roaster; vm.chooseScan("custom") }.padding(horizontal = 16.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Check(on, 18.dp)
-                Spacer(Modifier.width(12.dp))
-                Box(Modifier.size(9.dp).background(dot, CircleShape))
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Txt(s.roaster, Modifier.weight(1f), size = 14.5f, weight = 650)
-                        Muted(if (s.lastOk == null) "Never read" else "Read ${ageText(s.ageMs())} ago", size = 12f)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                        for (h in s.history.takeLast(14)) Box(Modifier.width(6.dp).height(13.dp).background(if (h == "ok") p.yes else p.no, RoundedCornerShape(1.dp)))
-                        Spacer(Modifier.weight(1f))
-                        Txt(stateText(s), size = 12f, weight = 650, color = dot)
-                    }
-                }
-            }
-        }
+        Check(on, 18.dp)
+        Txt(s.roaster, size = 14f, weight = 650)
+        Txt(if (s.locked) "failed" else shortAge(s.ageMs()), size = 12f, color = if (s.locked) p.no else p.text)
     }
 }
 

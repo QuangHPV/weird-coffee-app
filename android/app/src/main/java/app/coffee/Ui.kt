@@ -285,7 +285,7 @@ fun Field(
  * A quadrant also draws a 3dp bar on the card's left edge. `flat` cards (list rows) get only the hairline.
  */
 @Composable
-fun Surface(modifier: Modifier = Modifier, bar: Color? = null, stale: Boolean = false, flat: Boolean = false, tint: Color? = null, content: @Composable () -> Unit) {
+fun Surface(modifier: Modifier = Modifier, bar: Color? = null, flat: Boolean = false, tint: Color? = null, content: @Composable () -> Unit) {
     val p = LocalPalette.current
     val shape = RoundedCornerShape(6.dp)
     val ink = tint ?: p.text
@@ -302,16 +302,8 @@ fun Surface(modifier: Modifier = Modifier, bar: Color? = null, stale: Boolean = 
             )
             .then(if (flat || p.dark) Modifier else Modifier.shadow(12.dp, shape, ambientColor = Color(0x30000000), spotColor = Color(0x55000000)))
             .clip(shape).background(p.panel)
-            .border(1.dp, if (stale) p.no.copy(alpha = .5f) else lerp(p.line, p.text, if (p.dark) .1f else .28f), shape)
+            .border(1.dp, lerp(p.line, p.text, if (p.dark) .1f else .28f), shape)
             .drawBehind {
-                if (stale) {
-                    val gap = 20.dp.toPx()
-                    var x = -size.height
-                    while (x < size.width) {
-                        drawLine(p.no.copy(alpha = .07f), Offset(x, size.height), Offset(x + size.height, 0f), 10.dp.toPx())
-                        x += gap
-                    }
-                }
                 if (bar != null) drawRect(bar, size = androidx.compose.ui.geometry.Size(3.dp.toPx(), size.height))
             },
     ) { content() }

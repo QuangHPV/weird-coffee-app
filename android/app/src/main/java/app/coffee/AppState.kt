@@ -52,7 +52,6 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var filters by mutableStateOf(Filters())
     var wishLevel by mutableStateOf(settings.wishLevel)
     var quietScans by mutableStateOf(settings.quietScans)
-    var scanChoice by mutableStateOf(settings.scanChoice)   // which roasters a scan reads, "" for the usual pick
     var notifications by mutableStateOf(settings.notifications)
     var loaded by mutableStateOf(false)
     var offline by mutableStateOf(false)
@@ -398,7 +397,6 @@ class AppState(app: Application) : AndroidViewModel(app) {
 
     fun chooseTheme(value: String) { theme = value; settings.theme = value }
     fun chooseWishLevel(value: Int) { wishLevel = value; settings.wishLevel = value }
-    fun chooseScan(value: String) { scanChoice = value; settings.scanChoice = value }
     fun chooseQuietScans(value: Boolean) { quietScans = value; settings.quietScans = value }
     fun chooseNotifications(value: Boolean) { notifications = value; settings.notifications = value }
 }

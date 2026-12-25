@@ -116,7 +116,7 @@ fun WishScreen(vm: AppState) {
             when {
                 suggestion != null -> Row(lift.height(IntrinsicSize.Min)) { rail(); ReplacementCard(suggestion, byId, true) { vm.decide(suggestion, it) } }
                 bean != null -> BeanCard(
-                    bean, true, stale[bean.roaster], bean.roaster in staleNames, true,
+                    bean, true, stale[bean.roaster], true,
                     { vm.toggleWish(bean) }, { vm.setArchived(bean, !bean.archived) }, lift, rail,
                 )
                 else -> Surface(lift.fillMaxWidth()) {

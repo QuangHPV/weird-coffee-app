@@ -49,7 +49,7 @@ fun Pulse(color: Color, size: Dp = 10.dp, animate: Boolean = true) {
 }
 
 @Composable
-fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit) {
+fun BrowseScreen(vm: AppState, openFilters: () -> Unit) {
     val p = LocalPalette.current
     val stale = vm.followedSources.filter { !it.upToDate }.associateBy { it.roaster }
     val staleNames = stale.keys
@@ -57,12 +57,11 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit
     val focused = vm.beans.firstOrNull { it.id == vm.focusId }
     val shown = if (focused == null || focused in matched) matched else listOf(focused) + matched
     val byId = vm.beans.associateBy { it.id }
-    val health = healthSummary(vm.followedSources)
     val archived = vm.beans.count { it.archived && it.roaster in vm.roasters }
     val listState = rememberLazyListState()
     LaunchedEffect(vm.focusId) {
         val at = shown.indexOfFirst { it.id == vm.focusId }
-        if (at >= 0) listState.scrollToItem(1 + (if (health.tone != "ok") 1 else 0) + vm.replacements.size + at)
+        if (at >= 0) listState.scrollToItem(1 + vm.replacements.size + at)
     }
     LazyColumn(state = listState, contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -75,22 +74,10 @@ fun BrowseScreen(vm: AppState, openFilters: () -> Unit, openActivity: () -> Unit
                     tint = if (vm.filters.custom) p.accent else p.muted, size = 40.dp, badge = vm.filters.custom)
             }
         }
-        if (health.tone != "ok") item {
-            val tone = if (health.tone == "down") p.no else p.warn
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp)).background(lerp(p.panel, tone, .10f))
-                    .border(1.dp, lerp(p.line, tone, .45f), RoundedCornerShape(5.dp)).tap(true, openActivity).padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Pulse(tone, 8.dp, animate = health.tone == "down")
-                Txt(health.title, Modifier.weight(1f).padding(start = 2.dp), size = 13.5f, weight = 600)
-                Txt("Details ›", size = 13f, color = p.muted)
-            }
-        }
         items(vm.replacements, key = { "r" + it.oldId + it.newId }) { r -> ReplacementCard(r, byId, true) { vm.decide(r, it) } }
         items(shown, key = { it.id }) { bean ->
             BeanCard(
-                bean, bean.id in vm.ranking, stale[bean.roaster], bean.roaster in staleNames, true,
+                bean, bean.id in vm.ranking, stale[bean.roaster], true,
                 { vm.toggleWish(bean) }, { vm.setArchived(bean, !bean.archived) },
                 if (bean.id == vm.focusId) Modifier.border(2.dp, p.accent, RoundedCornerShape(6.dp)) else Modifier,
             )

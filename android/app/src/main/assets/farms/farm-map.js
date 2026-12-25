@@ -1,4 +1,4 @@
-// The Farms tab: a map with one pin per farm, and a panel about the clicked farm.
+// The Atlas tab: a map with one pin per farm (or per cafe, from cafes.json), and a panel about the clicked one.
 // Country outlines are world.json (Natural Earth, public domain). x is longitude, y is minus latitude.
 // Pin places are approximate: the centre of the farm's region, or of its country.
 
@@ -38,6 +38,9 @@ const ROASTER_COLORS = ["#e6194b", "#2f9e44", "#4363d8", "#f58231", "#911eb4", "
 
 const plain = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const svgNs = "http://www.w3.org/2000/svg";
+let mode = localStorage.getItem("atlasMode") === "cafes" ? "cafes" : "farms";
+let cafes = [];
+const count = n => `${n} ${mode === "cafes" ? "cafe" : "farm"}${n === 1 ? "" : "s"}`;
 let world = null, view = { ...WORLD_VIEW }, picked = null, farms = [];
 let design = localStorage.getItem("farmDesign") || "side";
 let pinStyle = localStorage.getItem("farmPin") || "bean";
@@ -82,6 +85,11 @@ function collect() {
     farm.y = -spot[1] + far * Math.sin(angle);
     return true;
   });
+}
+
+// Cafes take the same shape as farms, so the map treats both alike.
+function cafePins() {
+  return cafes.map(cafe => ({ ...cafe, key: "cafe|" + cafe.name, region: cafe.city, area: null, producers: new Set(), history: "", beans: [], x: cafe.at[0], y: -cafe.at[1] }));
 }
 
 function make(tag, attributes, parent, text) {
@@ -144,7 +152,7 @@ function build() {
         zoomCountry(country, event);
       };
       path.onpointerenter = path.onpointermove = event => {
-        if (chosen !== country && farmsIn(country).length) showHint(event, country, `${farmsIn(country).length} farms`);
+        if (chosen !== country && farmsIn(country).length) showHint(event, country, count(farmsIn(country).length));
       };
       path.onpointerleave = () => { tip.hidden = true; };
       countryPaths.set(countryName(name), [...(countryPaths.get(countryName(name)) || []), path]);
@@ -242,7 +250,7 @@ function press(f) {
   stop();
   clearAll();
   pick(f.key);
-  const least = Math.min(view.w, 5);
+  const least = Math.min(view.w, mode === "cafes" ? 0.4 : 5);
   shown = () => fit([f.x], [f.y], 1, least);
   glide(shown());
 }
@@ -297,7 +305,8 @@ function draw() {
     const pin = pins.get(f.key);
     pin.setAttribute("transform", `translate(${f.x} ${f.y}) scale(${unit})`);
     pin.classList.toggle("picked", f.key === picked);
-    label(f.x + (f.key === picked ? 13 : 10) * unit, f.y, f.name, f.key === picked ? "pin-name picked" : "pin-name", 11);
+    const name = mode === "cafes" && view.w > 2.5 ? f.region : f.name;  // from afar, a city's cafes share one spot
+    label(f.x + (f.key === picked ? 13 : 10) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
   }
   const front = pins.get(picked);
   if (front && front !== layers.pins.lastChild) layers.pins.append(front);
@@ -337,6 +346,8 @@ let frame = 0, timer = 0, regions = [];
 
 function stop() {
   cancelAnimationFrame(frame);
+  coasting = false;
+  zoomLeft = 0;
   clearTimeout(timer);
   layers?.run.replaceChildren();
   if (focus) focus.t = 1;
@@ -363,7 +374,7 @@ function setRegions(found) {
     ring.region = region;
     ring.onclick = event => { if (!moved) zoomRegion(region, event); };
     ring.onkeydown = event => { if (event.key === "Enter") zoomRegion(region); };
-    ring.onpointerenter = ring.onpointermove = event => showHint(event, region.name, `${region.count} farms`);
+    ring.onpointerenter = ring.onpointermove = event => showHint(event, region.name, count(region.count));
     ring.onpointerleave = () => { tip.hidden = true; };
   }
 }
@@ -556,7 +567,7 @@ function regionsIn(country, whole) {
     };
     region.name = region.area ? region.area.replace(/\b\w/g, c => c.toUpperCase()) : group[0].region || country;
     // The whole loop in view (it reaches about 1.15 times its radius), with room round it.
-    region.fit = () => fit([region.cx - region.rx * 1.15, region.cx + region.rx * 1.15], [region.cy - region.ry * 1.15, region.cy + region.ry * 1.15], 1.3, 2);
+    region.fit = () => fit([region.cx - region.rx * 1.15, region.cx + region.rx * 1.15], [region.cy - region.ry * 1.15, region.cy + region.ry * 1.15], 1.3, mode === "cafes" ? 0.1 : 2);
     region.view = region.fit();
     region.d = looseLoop(region);
     region.d2 = looseLoop(region, 1);
@@ -573,7 +584,7 @@ function zoomCountry(country, event) {
   const all = rings.map(bounds);
   const largest = Math.max(...all.map(b => b.size));
   const seen = all.filter(b => b.size === largest || own.some(f => f.x >= b.x1 && f.x <= b.x2 && f.y >= b.y1 && f.y <= b.y2));
-  shown = () => fit([...seen.flatMap(b => [b.x1, b.x2]), ...own.map(f => f.x)], [...seen.flatMap(b => [b.y1, b.y2]), ...own.map(f => f.y)], 1.15, 3);
+  shown = () => fit([...seen.flatMap(b => [b.x1, b.x2]), ...own.map(f => f.x)], [...seen.flatMap(b => [b.y1, b.y2]), ...own.map(f => f.y)], 1.15, mode === "cafes" ? 0.6 : 3);
   const whole = shown();
   const box = svg.getBoundingClientRect(), unit = whole.w / box.width;
   const found = regionsIn(country, whole);
@@ -602,56 +613,119 @@ function zoomRegion(region, event) {
 }
 
 function zoom(factor, atX = 0.5, atY = 0.5) {
-  const w = Math.min(360, Math.max(1.5, view.w * factor));
+  const w = Math.min(360, Math.max(mode === "cafes" ? 0.1 : 1.5, view.w * factor));
   const h = view.h * w / view.w;
   view = { x: view.x + (view.w - w) * atX, y: view.y + (view.h - h) * atY, w, h };
+  keepOnMap();
   draw();
 }
 
-let drag = null, moved = false;
+// The middle of the screen never leaves the world, however hard the map is thrown.
+function keepOnMap() {
+  view.x = clamp(view.x + view.w / 2, -180, 180) - view.w / 2;
+  view.y = clamp(view.y + view.h / 2, -85, 85) - view.h / 2;
+}
+
+// Movement has weight, with a finger, a mouse or a wheel: let go and the map carries on, then slows down.
+const STILL = matchMedia("(prefers-reduced-motion: reduce)");
+const PAN_SLOWS = 325, ZOOM_SLOWS = 180, WHEEL_SLOWS = 70;  // ms for the speed to drop to about a third
+let drag = null, moved = false, coasting = false;
+let trail = [];             // the last 100 ms of the hand: { time, x, y, z }, z is the log of the map's width
 const fingers = new Map();  // touches on the map, for pinch zoom
+
+function follow(time, x, y) {
+  trail.push({ time, x, y, z: Math.log(view.w) });
+  while (trail[0].time < time - 100) trail.shift();
+}
+
+// Let go: carry on at the speed of the last moments, unless the hand had already stopped.
+function release(time, gain) {
+  const first = trail[0], last = trail.at(-1);
+  trail = [];
+  if (STILL.matches || !first || last.time - first.time < 10 || time - last.time > 80) return;
+  const span = last.time - first.time;
+  coast((last.x - first.x) / span * gain, (last.y - first.y) / span * gain, clamp((last.z - first.z) / span, -0.004, 0.004), last);
+}
+
+// Speeds are in screen pixels per ms, and for the zoom in log width per ms, around the point `at`.
+function coast(vx, vy, vz, at) {
+  const box = svg.getBoundingClientRect();
+  const atX = (at.x - box.left) / box.width, atY = (at.y - box.top) / box.height;
+  let last = null;
+  cancelAnimationFrame(frame);
+  coasting = true;
+  const step = now => {
+    const time = last === null ? 16 : Math.min(48, now - last);
+    last = now;
+    const unit = view.w / box.width;
+    view.x -= vx * time * unit;
+    view.y -= vy * time * unit;
+    zoom(Math.exp(vz * time), atX, atY);
+    vx *= Math.exp(-time / PAN_SLOWS);
+    vy *= Math.exp(-time / PAN_SLOWS);
+    vz *= Math.exp(-time / ZOOM_SLOWS);
+    coasting = Math.hypot(vx, vy) > 0.02 || Math.abs(vz) > 0.0001;
+    if (coasting) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
+}
 
 // The distance between two fingers and the point halfway between them.
 function pinch() {
   const [a, b] = [...fingers.values()];
   return { far: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 }
+
+// The wheel adds to `zoomLeft`, and each frame uses up part of it, so notches melt into one movement.
+let zoomLeft = 0, zoomAt = [0.5, 0.5];
 svg.addEventListener("wheel", event => {
   event.preventDefault();
-  stop();
+  if (!zoomLeft) stop();
   shown = null;
   const box = svg.getBoundingClientRect();
-  zoom(Math.exp(event.deltaY * 0.002), (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height);
+  zoomAt = [(event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height];
+  const lines = event.deltaMode === 1 ? 16 : 1;
+  const amount = event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.002);  // ctrlKey: a trackpad pinch, which sends small steps
+  if (STILL.matches) { zoom(Math.exp(amount), ...zoomAt); return; }
+  const idle = !zoomLeft;
+  zoomLeft = clamp(zoomLeft + amount, -2.5, 2.5);
+  if (!idle || !zoomLeft) return;
+  let last = null;
+  const step = now => {
+    const time = last === null ? 16 : Math.min(48, now - last);
+    last = now;
+    const part = zoomLeft * (1 - Math.exp(-time / WHEEL_SLOWS));
+    zoomLeft = Math.abs(zoomLeft - part) < 0.001 ? 0 : zoomLeft - part;
+    zoom(Math.exp(part), ...zoomAt);
+    if (zoomLeft) frame = requestAnimationFrame(step);
+  };
+  frame = requestAnimationFrame(step);
 }, { passive: false });
-svg.addEventListener("pointerdown", event => { tip.hidden = true; cancelAnimationFrame(frame); clearTimeout(timer); drag = { x: event.clientX, y: event.clientY, view: { ...view } }; moved = false;
+
+svg.addEventListener("pointerdown", event => {
+  tip.hidden = true;
+  cancelAnimationFrame(frame);
+  clearTimeout(timer);
+  zoomLeft = 0;
+  trail = [];
+  moved = coasting;  // a press that catches the moving map is not a click
+  coasting = false;
+  drag = { x: event.clientX, y: event.clientY, view: { ...view } };
   if (event.pointerType !== "touch") return;
   fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (fingers.size > 1) { drag = null; moved = true; }  // a pinch is not a click
 });
 for (const type of ["pointerup", "pointercancel"]) window.addEventListener(type, event => {
-  if (drag && moved && event.pointerType === "touch" && event.timeStamp - swipe.time < 80) coast();
-  drag = null;
+  if (fingers.size === 2 && fingers.delete(event.pointerId)) {
+    release(event.timeStamp, 1);
+    const [left] = fingers.values();
+    drag = { ...left, view: null };  // the finger still down can go on dragging
+    return;
+  }
   fingers.delete(event.pointerId);
+  if (drag?.view && moved) release(event.timeStamp, event.pointerType === "touch" ? TOUCH_GAIN : 1);
+  drag = null;
 });
-
-// A swipe carries on for a moment and slows down. The speed is in screen pixels per millisecond.
-let swipe = { x: 0, y: 0, vx: 0, vy: 0, time: 0 };
-function coast() {
-  let { vx, vy } = swipe, last = null;
-  const step = now => {
-    const time = last === null ? 16 : Math.min(48, now - last);
-    last = now;
-    const unit = view.w / svg.getBoundingClientRect().width;
-    view.x -= vx * time * unit;
-    view.y -= vy * time * unit;
-    draw();
-    const slow = Math.exp(-time / 260);
-    vx *= slow;
-    vy *= slow;
-    if (Math.hypot(vx, vy) > 0.03) frame = requestAnimationFrame(step);
-  };
-  frame = requestAnimationFrame(step);
-}
 // A click on nothing in particular puts everything back to normal.
 svg.addEventListener("click", event => {
   if (moved || event.target.closest(".origin, .ring, .pin")) return;
@@ -667,24 +741,26 @@ window.addEventListener("pointermove", event => {
     view.x -= (now.x - before.x) * unit;
     view.y -= (now.y - before.y) * unit;
     zoom((before.far / now.far) ** TOUCH_GAIN, (now.x - box.left) / box.width, (now.y - box.top) / box.height);
+    follow(event.timeStamp, now.x, now.y);
     return;
   }
   if (!drag) return;
+  if (!drag.view) {  // the last finger of a pinch: ignore it until it clearly moves
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 10) return;
+    cancelAnimationFrame(frame);
+    coasting = false;
+    drag = { x: event.clientX, y: event.clientY, view: { ...view } };
+  }
   const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
   if (!moved && Math.hypot(dx, dy) < 4) return;
   moved = true;
   shown = null;
-  const touch = event.pointerType === "touch";
-  const since = event.timeStamp - swipe.time;
-  if (touch && since > 0) {
-    const gap = since < 100;  // the first move of a swipe has no speed yet
-    swipe = { x: event.clientX, y: event.clientY, time: event.timeStamp,
-      vx: gap ? (event.clientX - swipe.x) / since * TOUCH_GAIN : 0, vy: gap ? (event.clientY - swipe.y) / since * TOUCH_GAIN : 0 };
-  }
-  const unit = view.w / svg.getBoundingClientRect().width * (touch ? TOUCH_GAIN : 1);
+  const unit = view.w / svg.getBoundingClientRect().width * (event.pointerType === "touch" ? TOUCH_GAIN : 1);
   view.x = drag.view.x - dx * unit;
   view.y = drag.view.y - dy * unit;
+  keepOnMap();
   draw();
+  follow(event.timeStamp, event.clientX, event.clientY);
 });
 
 function beanList(farm) {
@@ -755,6 +831,16 @@ function renderPanel() {
   panel.hidden = !farm;
   if (!farm) return;
   const where = [farm.region, farm.country].filter(Boolean).join(", ");
+  if (mode === "cafes") {
+    const search = encodeURIComponent([farm.name, farm.address, where].filter(Boolean).join(", "));
+    panel.innerHTML = `<button class="farm-close" type="button" aria-label="Close">&times;</button>
+      <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div></header>
+      <div class="farm-about"><p class="farm-history">${escapeHtml(farm.note)}</p>
+        ${farm.address ? `<p class="farm-address">${escapeHtml(farm.address)}</p>` : ""}
+        <a class="farm-maps" href="${escapeHtml(farm.link || "https://www.google.com/maps/search/?api=1&query=" + search)}" target="_blank" rel="noopener">Open in Google Maps</a></div>`;
+    panel.querySelector(".farm-close").onclick = () => { pick(null); refit(); };
+    return;
+  }
   panel.innerHTML = `<button class="farm-close" type="button" aria-label="Close">&times;</button>
     <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div>
       ${farm.producers.size ? `<div class="farm-where">${escapeHtml([...farm.producers].join(", "))}</div>` : ""}</header>
@@ -818,8 +904,29 @@ worldButton.onclick = () => {
   stop();
   clearAll();
   setRegions([]);
-  shown = () => fit([WORLD_VIEW.x, WORLD_VIEW.x + WORLD_VIEW.w], [-4], 1, WORLD_VIEW.w);
+  goHome();
+};
+
+// The whole coffee belt, or everywhere there is a cafe.
+function goHome() {
+  shown = mode === "cafes" ? () => fit(farms.map(f => f.x), farms.map(f => f.y), 1.8, 8)
+    : () => fit([WORLD_VIEW.x, WORLD_VIEW.x + WORLD_VIEW.w], [-4], 1, WORLD_VIEW.w);
   glide(shown());
+}
+
+const modeButtons = document.querySelectorAll("#farmMode button");
+function showMode() {
+  for (const button of modeButtons) button.setAttribute("aria-pressed", button.dataset.mode === mode);
+  roasterMenu.hidden = mode === "cafes";  // cafes are not tied to roasters
+}
+for (const button of modeButtons) button.onclick = () => {
+  if (mode === button.dataset.mode) return;
+  mode = button.dataset.mode;
+  localStorage.setItem("atlasMode", mode);
+  stop();
+  picked = hovered = null;
+  traced.clear();
+  window.renderFarms().then(goHome);
 };
 new ResizeObserver(draw).observe(stage);
 
@@ -839,14 +946,18 @@ window.showLot = id => { wanted = id; };  // shown at the next render
 
 let worldLoad = null;
 window.renderFarms = async () => {
-  world = await (worldLoad ||= fetch("world.json").then(response => response.json()));
-  farms = collect();
+  const first = !worldLoad;
+  [world, cafes] = await (worldLoad ||= Promise.all(["world.json", "cafes.json"].map(file => fetch(file).then(response => response.json()))));
+  if (wanted) mode = "farms";
+  farms = mode === "cafes" ? cafePins() : collect();
+  showMode();
   regions = [];
   build();
   renderRoasters();
   renderPinMenu();
   renderPanel();
   setDesign(design);
+  if (first && mode === "cafes") goHome();
   const farm = wanted && farms.find(f => f.beans.some(b => b.id === wanted));
   if (!farm) return;
   wanted = null;

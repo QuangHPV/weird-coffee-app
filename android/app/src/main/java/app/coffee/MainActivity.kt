@@ -79,10 +79,10 @@ private val TABS = listOf(
     Tab("Find your next bag", Icons.NavBrowse, Icons.NavBrowseFill, null, false),
     Tab("Wish list", Icons.NavWish, Icons.NavWishFill, null, false),
     Tab("Activity", Icons.NavActivity, Icons.NavActivityFill, Icons.NavActivityHands, true),
-    Tab("Farms", Icons.NavFarms, Icons.NavFarmsFill, Icons.NavFarmsFolds, true),
+    Tab("Atlas", Icons.NavFarms, Icons.NavFarmsFill, Icons.NavFarmsFolds, true),
     Tab("Backlog", Icons.NavBacklog, Icons.NavBacklogFill, Icons.NavBacklogLinks, false),
 )
-private val NAMES = listOf("Browse", "Wish list", "Activity", "Farms", "Backlog")
+private val NAMES = listOf("Browse", "Wish list", "Activity", "Atlas", "Backlog")
 
 /** Heartbeat for the link to the Mac: a pulsing green dot while it answers, red when it does not. */
 @Composable
@@ -115,7 +115,7 @@ private fun Main(vm: AppState) {
     }
     BackHandler(settings) { settings = false }
     BackHandler(vm.tab != 0 && !settings) { vm.tab = 0 }
-    val alert = healthSummary(vm.followedSources).tone != "ok"
+    val alert = vm.followedSources.any { it.late }
 
     CompositionLocalProvider(LocalFlight provides { from -> nextFlight++; flights = flights + (nextFlight to from) }, LocalShowOnMap provides vm::showOnMap) {
     Box(Modifier.fillMaxSize()) {
@@ -153,7 +153,7 @@ private fun Main(vm: AppState) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     settings -> SettingsScreen(vm) { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                    vm.tab == 0 -> BrowseScreen(vm, { session++; filters = true }) { vm.tab = 2 }
+                    vm.tab == 0 -> BrowseScreen(vm) { session++; filters = true }
                     vm.tab == 1 -> WishScreen(vm)
                     vm.tab == 2 -> ActivityScreen(vm)
                     vm.tab == 3 -> FarmsScreen(vm)
@@ -178,7 +178,7 @@ private fun Main(vm: AppState) {
                                     t.detail?.let { Glyph(it, if (t.detailOnFill) p.panel else p.accent, 26.dp) }
                                 } else Glyph(t.outline, p.muted, 26.dp)
                             }
-                            if (i == 2 && alert) Box(Modifier.align(Alignment.Center).padding(start = 22.dp, bottom = 22.dp).size(8.dp).background(p.no, androidx.compose.foundation.shape.CircleShape))
+                            if (i == 2 && alert) Box(Modifier.align(Alignment.Center).padding(start = 22.dp, bottom = 22.dp).size(8.dp).background(p.warn, androidx.compose.foundation.shape.CircleShape))
                         }
                     }
                 }
