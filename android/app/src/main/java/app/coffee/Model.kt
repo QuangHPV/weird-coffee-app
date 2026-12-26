@@ -134,7 +134,6 @@ data class Filters(
     val trustedOnly: Boolean = false, val showArchived: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
     val includeUnknown: Boolean = false, val includeMinor: Boolean = true, val origins: Set<String> = emptySet(),
     val expr: List<String> = emptyList(),            // the process expression, see Expr.kt
-    val shops: Set<String> = emptySet(),             // followed roasters to show; empty is all
     val brews: Set<String> = emptySet(),
     val sort: String = "per100g",
 ) {
@@ -154,7 +153,7 @@ private fun fitsFlavour(label: Label?, f: Filters): Boolean {
     return label.major in f.flavours || (f.includeMinor && label.minor in f.flavours)
 }
 
-/** skip is "origins", "process", "roaster" or "flavour" when counting how many beans one field would match. */
+/** skip is "origins", "process" or "flavour" when counting how many beans one field would match. */
 fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, skip: String? = null): Boolean {
     if (bean.roaster !in roasters) return false
     // A search looks through every lot by name, whatever the filters say.
@@ -164,7 +163,6 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
     if (f.inStock && !f.showArchived && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 120 && per200(bean.per100g) > f.max) return false
-    if (skip != "roaster" && f.shops.any { it in roasters } && bean.roaster !in f.shops) return false
     if (f.brews.isNotEmpty() && brewKeys(bean.label).none { it in f.brews }) return false
     if (skip != "flavour" && f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false
     if (f.roastMin > 0 || f.roastMax < 2) {

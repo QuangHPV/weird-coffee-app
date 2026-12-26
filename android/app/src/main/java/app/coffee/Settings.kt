@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,8 +50,6 @@ fun SettingsScreen(vm: AppState, askNotifications: () -> Unit) {
             null -> {
                 Row2("Appearance", themeName(vm.theme)) { page = "appearance" }
                 Hairline(Modifier.padding(horizontal = 20.dp))
-                Row2("Roasters", "${vm.roasters.size} of ${vm.allRoasters.size}") { page = "roasters" }
-                Hairline(Modifier.padding(horizontal = 20.dp))
                 Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Txt("Notifications", size = 15.5f); Muted("New beans and new app versions", size = 12.5f) }
                     Toggle(vm.notifications) { on -> vm.chooseNotifications(on); if (on) askNotifications() }
@@ -79,16 +76,6 @@ fun SettingsScreen(vm: AppState, askNotifications: () -> Unit) {
                         Column(Modifier.weight(1f)) { Txt(label, size = 15.5f, weight = 650); Muted(note, size = 12.5f) }
                         if (on) Glyph(Icons.Check, p.accent, 20.dp)
                     }
-                }
-            }
-            "roasters" -> {
-                var chosen by remember { mutableStateOf(vm.roasters) }
-                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubHead("Roasters") { page = null }
-                    Muted("The roasters that appear in Browse and Activity.")
-                    for (name in vm.allRoasters) CheckRow(name, name in chosen, { on -> chosen = if (on) chosen + name else chosen - name })
-                    Spacer(Modifier.height(8.dp))
-                    Btn("Save", { vm.saveRoasters(chosen) }, primary = true, enabled = chosen.isNotEmpty() && chosen != vm.roasters && true)
                 }
             }
             else -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

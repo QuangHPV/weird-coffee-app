@@ -96,9 +96,10 @@ private fun ExprKeys(expr: List<String>, onChange: (List<String>) -> Unit) {
 fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     val p = LocalPalette.current
     var f by remember(session) { mutableStateOf(vm.filters) }
+    var roasters by remember(session) { mutableStateOf(vm.roasters) }   // the ones Browse, the Wish list and Activity show
     val stale = vm.followedSources.filter { !it.upToDate }.map { it.roaster }.toSet()
-    val results = vm.beans.count { matches(it, f, vm.roasters, stale) }
-    val inScope = vm.beans.filter { it.roaster in vm.roasters }
+    val results = vm.beans.count { matches(it, f, roasters, stale) }
+    val inScope = vm.beans.filter { it.roaster in roasters }
     val processValues = inScope.flatMap { it.label?.process?.ifEmpty { null } ?: listOf("unknown") }.toSortedSet()
     val left = inScope.flatMap { it.label?.origins ?: emptyList() }.toMutableSet()
     val groups = ORIGIN_AREAS.map { (name, list) -> name to list.filter { left.remove(it) } }.filter { it.second.isNotEmpty() } +
@@ -112,7 +113,7 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     Hairline(Modifier.padding(top = 8.dp))
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp)) {
         Section("Flavour") {
-            val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "flavour") }
+            val pool = vm.beans.filter { matches(it, f, roasters, stale, skip = "flavour") }
             FlavourWheel(f.flavours, { keys -> pool.count { hasFlavour(it, keys, f.includeMinor) } }, { f = f.copy(flavours = it) })
             val names = WHEEL_INNER.flatMap { s -> if (s.keys.size > 1 && s.keys.all { it in f.flavours }) listOf(s.name) else s.keys.filter { it in f.flavours }.map { flavourOf(it)!!.name } }
             Muted(if (names.isEmpty()) "All flavours" else names.joinToString(", "), Modifier.fillMaxWidth(), size = 12.5f)
@@ -126,36 +127,17 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
             CheckRow("Surely in-stock lots only", f.trustedOnly, { f = f.copy(trustedOnly = it) })
             CheckRow("Disliked beans", f.showArchived, { f = f.copy(showArchived = it) })
         }
+        Section("Roaster") {
+            Column {
+                for (name in vm.allRoasters) CheckRow(name, name in roasters,
+                    { on -> if (on) roasters = roasters + name else if (roasters.size > 1) roasters = roasters - name },
+                    count = vm.beans.count { it.roaster == name && matches(it, f, setOf(name), stale) }.toString())
+            }
+        }
         Section("Roast") {
             RoastRange(listOf("Light", "Medium", "Dark"), f.roastMin, f.roastMax) { low, high -> f = f.copy(roastMin = low, roastMax = high) }
             Muted(roastLabel(f), Modifier.fillMaxWidth(), size = 12.5f)
             CheckRow("Include possible fits", f.includeUnknown, { f = f.copy(includeUnknown = it) })
-        }
-        Section("Brew") {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (brew in BREWS) Chip(brew.name, if (brew.key in f.brews) "on" else "", {
-                    f = f.copy(brews = if (brew.key in f.brews) f.brews - brew.key else f.brews + brew.key)
-                }, icon = brew.icon)
-            }
-        }
-        Section("Process") {
-            val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "process") }
-            ExprBox(f.expr) { f = f.copy(expr = it) }
-            ExprKeys(f.expr) { f = f.copy(expr = it) }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                for (value in processValues) {
-                    val count = pool.count { value in (it.label?.process?.ifEmpty { null } ?: listOf("unknown")) }
-                    Chip(value, if (value in f.expr) "on" else "", { f = f.copy(expr = typeExpr(f.expr, value)) },
-                        Modifier.alpha(if (count == 0) .45f else 1f), count = count.toString())
-                }
-            }
-        }
-        Section("Roaster") {
-            val pool = vm.beans.filter { matches(it, f, vm.roasters, stale, skip = "roaster") }
-            Column {
-                for (name in inScope.map { it.roaster }.toSortedSet()) CheckRow(name, name in f.shops,
-                    { on -> f = f.copy(shops = if (on) f.shops + name else f.shops - name) }, count = pool.count { it.roaster == name }.toString())
-            }
         }
         Section("Origin") {
             for ((name, countries) in groups) {
@@ -180,6 +162,25 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
                 CheckRow("Origin not stated", "unknown" in f.origins, { on -> f = f.copy(origins = if (on) f.origins + "unknown" else f.origins - "unknown") })
             }
         }
+        Section("Brew") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (brew in BREWS) Chip(brew.name, if (brew.key in f.brews) "on" else "", {
+                    f = f.copy(brews = if (brew.key in f.brews) f.brews - brew.key else f.brews + brew.key)
+                }, icon = brew.icon)
+            }
+        }
+        Section("Process") {
+            val pool = vm.beans.filter { matches(it, f, roasters, stale, skip = "process") }
+            ExprBox(f.expr) { f = f.copy(expr = it) }
+            ExprKeys(f.expr) { f = f.copy(expr = it) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (value in processValues) {
+                    val count = pool.count { value in (it.label?.process?.ifEmpty { null } ?: listOf("unknown")) }
+                    Chip(value, if (value in f.expr) "on" else "", { f = f.copy(expr = typeExpr(f.expr, value)) },
+                        Modifier.alpha(if (count == 0) .45f else 1f), count = count.toString())
+                }
+            }
+        }
         Section("Sort") {
             for ((key, label) in SORTS) {
                 Row(Modifier.fillMaxWidth().tap(true) { f = f.copy(sort = key) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -193,6 +194,6 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Txt("$results ${if (results == 1) "bean" else "beans"}", Modifier.weight(1f), size = 13.5f, weight = 600, color = p.muted)
         Btn("Cancel", onClose)
-        Btn("Apply", { vm.filters = f; vm.focusId = null; onClose() }, primary = true)
+        Btn("Apply", { vm.filters = f; if (roasters != vm.roasters) vm.saveRoasters(roasters); vm.focusId = null; onClose() }, primary = true)
     }
 }

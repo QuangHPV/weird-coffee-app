@@ -24,11 +24,15 @@ const PLACES = {
   rwanda: [29.9, -1.94], "western province": [29.35, -2.0], gasuma: [29.35, -2.1],
   thailand: [101.0, 15.9], "chiang mai": [98.95, 18.8], "chiang rai": [99.83, 19.9], "doi inthanon": [98.5, 18.55], nan: [100.78, 18.78], pangkhon: [99.55, 19.85],
 };
-// The panel designs: [key, name, icon]. The phone gives its own list, as all of its designs are bottom sheets.
+// Where a farm's details open, chosen in Settings: [key, name, icon]. The phone always uses a sheet.
 const frameIcon = inside => `<rect x="3" y="4" width="18" height="16" rx="2"/>${inside}`;
-const DESIGNS = window.farmDesigns || [["side", "Side panel", frameIcon('<path d="M14 4v16"/>')],
+const DESIGNS = [["side", "Side panel", frameIcon('<path d="M14 4v16"/>')],
   ["card", "Floating card", frameIcon('<rect x="12" y="8" width="6" height="7" rx="1" fill="currentColor"/>')],
   ["sheet", "Bottom sheet", frameIcon('<path d="M3 13h18"/>')]];
+// The map's colour themes, chosen on the map; the colours are in the page's styles.
+const LOOKS = [["plain", "Plain"], ["nature", "Nature"], ["paper", "Paper"], ["night", "Night"]];
+const thumb = look => `<svg class="farm-thumb" data-look="${look}" viewBox="0 0 60 60" aria-hidden="true"><path d="M0 0H60V60H0Z" fill="var(--sea)"/>
+  <path d="M10 0C16 8 8 14 14 22S30 30 28 40S34 54 30 60H60V0Z" fill="var(--land)" stroke="var(--coast)"/><path d="M28 14C36 8 50 12 52 22S46 40 38 36S20 22 28 14Z" fill="var(--origin)" stroke="var(--coast)"/><circle cx="40" cy="24" r="4.5" fill="var(--dot)"/></svg>`;
 const WORLD_ICON = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>';
 const toolIcon = icon => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
 const WORLD_VIEW = { x: -112, w: 270, y: null };  // y: set so the coffee belt sits in the middle
@@ -43,7 +47,8 @@ let cafes = [];
 const count = n => `${n} ${mode === "cafes" ? "cafe" : "farm"}${n === 1 ? "" : "s"}`;
 let world = null, view = { ...WORLD_VIEW }, picked = null, farms = [];
 let design = localStorage.getItem("farmDesign") || "side";
-let pinStyle = localStorage.getItem("farmPin") || "bean";
+// Layout and theme were one setting before, so an old choice still gives the theme it used to.
+let look = localStorage.getItem("farmLook") || { card: "night", sheet: "paper" }[design] || "plain";
 let hovered = null, leaveTimer = 0;  // floating card only: the farm previewed on hover
 const traced = new Set();            // roasters whose farms are shown; none means all farms
 let shown = null;                    // gives the view of what was last zoomed to, until the map is moved by hand
@@ -182,39 +187,23 @@ function build() {
   paintPins();
 }
 
-// The pin shapes to choose from. "shape" is the silhouette (filled, or sliced between traced roasters);
+// A farmhouse for farms, a cup for cafes. "shape" is the silhouette (filled, or sliced between traced roasters);
 // "extra" is drawn over it. Sizes are for a pin about 16 px tall.
-const BEAN_CREASE = "M.4 -6.6C3.6 -2.6 -3.4 2.6 -.4 6.6";
-const PIN_STYLES = {
-  bean: { label: "Bean", spin: 40, shape: [["ellipse", { rx: 5.6, ry: 8 }]], extra: [["path", { d: BEAN_CREASE, class: "crease" }]] },
-  beans: {
-    label: "Beans", spin: 25,
-    shape: [["ellipse", { cx: -3.6, cy: -2.6, rx: 3.5, ry: 5, transform: "rotate(-28 -3.6 -2.6)" }], ["ellipse", { cx: 3.8, cy: -2, rx: 3.5, ry: 5, transform: "rotate(24 3.8 -2)" }], ["ellipse", { cx: 0, cy: 4.8, rx: 3.5, ry: 5, transform: "rotate(4 0 4.8)" }]],
-    extra: [["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(-3.6 -2.6) rotate(-28)" }], ["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(3.8 -2) rotate(24)" }], ["path", { d: "M.2 -2.6C2 -.6 -2 1.2 -.2 3", class: "crease", transform: "translate(0 4.8) rotate(4)" }]],
-  },
-  cherry: {
-    label: "Cherry", spin: 10, shape: [["circle", { cx: 0, cy: 2.5, r: 6.6 }]],
-    extra: [["path", { d: "M0 -4C0 -6.5 1.6 -8.5 4 -9", class: "stem" }], ["path", { d: "M2.4 -8.6C4.4 -11 8.4 -10.4 8.8 -8C6.8 -6.6 4 -6.9 2.4 -8.6Z", class: "leafg" }], ["ellipse", { cx: -2.4, cy: 0, rx: 1.4, ry: 2.2, class: "shine", transform: "rotate(20 -2.4 0)" }]],
-  },
-  tree: {
-    label: "Tree", spin: 8, shape: [["circle", { cx: 0, cy: -2.5, r: 7 }]],
-    extra: [["path", { d: "M-1.4 4H1.4V10H-1.4Z", class: "trunk" }], ["circle", { cx: -3, cy: -4.4, r: 1.5, class: "cherryred" }], ["circle", { cx: 3, cy: -1.6, r: 1.5, class: "cherryred" }], ["circle", { cx: -.4, cy: -.4, r: 1.5, class: "cherryred" }], ["circle", { cx: .6, cy: -6.2, r: 1.5, class: "cherryred" }]],
-  },
-  leaf: {
-    label: "Leaf and beans", spin: 10,
-    shape: [["path", { d: "M-1 -9.5C6.5 -5 6.5 4 -1 9.5C-8.5 4 -8.5 -5 -1 -9.5Z", transform: "rotate(-14)" }], ["ellipse", { cx: 6, cy: 3.6, rx: 2.8, ry: 3.8, transform: "rotate(28 6 3.6)" }], ["ellipse", { cx: 3.4, cy: 8, rx: 2.6, ry: 3.5, transform: "rotate(-10 3.4 8)" }]],
-    extra: [["path", { d: "M-1 -7.5V9M-1 -3L2.4 -5.4M-1 .6L3.2 -2M-1 4L2.2 1.6M-1 -3L-4.4 -5.4M-1 .6L-5.2 -2M-1 4L-4.2 1.6", class: "crease thin", transform: "rotate(-14)" }]],
-  },
-  farm: {
-    label: "Farmhouse", spin: 0, shape: [["path", { d: "M-7 8.5V-1.5L0 -8.5L7 -1.5V8.5Z" }]],
+const PINS = {
+  farms: {
+    shape: [["path", { d: "M-7 8.5V-1.5L0 -8.5L7 -1.5V8.5Z" }]],
     extra: [["path", { d: "M-2.5 8.5V2.4H2.5V8.5", class: "crease" }], ["path", { d: "M-7.6 -1L0 -8.6L7.6 -1", class: "crease" }]],
+  },
+  cafes: {
+    shape: [["path", { d: "M-8 -3H4V-1.6H5.5A3.4 3.4 0 0 1 5.5 5.2H3.6A5 5 0 0 1 -1 8.5H-3A5 5 0 0 1 -8 3.5ZM4 .4V3.2H5.5A1.4 1.4 0 0 0 5.5 .4Z", "fill-rule": "evenodd" }]],
+    extra: [["path", { d: "M-4.4 -9.8C-5.8 -8.2 -3 -7.4 -4.4 -5.8M.4 -9.8C-1 -8.2 1.8 -7.4 .4 -5.8", class: "line" }]],
   },
 };
 
 // Draws one pin shape into `parent`: a single fill, or one slice per colour (several traced roasters).
-function drawPin(parent, styleName, colours, tilt, id) {
-  const style = PIN_STYLES[styleName] || PIN_STYLES.bean;
-  const g = make("g", { transform: `rotate(${tilt}) scale(1.3)` }, parent);
+function drawPin(parent, kind, colours, id) {
+  const style = PINS[kind];
+  const g = make("g", { transform: "scale(1.3)" }, parent);
   if (colours.length > 1) {
     const clip = make("clipPath", { id: "shape-" + id }, g);
     for (const [tag, attributes] of style.shape) make(tag, attributes, clip);
@@ -240,10 +229,7 @@ function paintPins() {
     const body = pin.querySelector(".body");
     body.replaceChildren();
     const names = tracedAt(f);
-    // Tilted a different way for each farm, so a cluster does not look stamped.
-    const hash = [...f.key].reduce((sum, c) => sum + c.charCodeAt(0), 0);
-    const spin = (PIN_STYLES[pinStyle] || PIN_STYLES.bean).spin;
-    drawPin(body, pinStyle, names.map(roasterColor), spin ? hash % (2 * spin) - spin : 0, pin.id);
+    drawPin(body, mode, names.map(roasterColor), pin.id);
     pin.style.display = visible(f) ? "" : "none";
   }
   for (const [country, paths] of countryPaths) for (const path of paths) path.classList.toggle("origin", farmsIn(country).length > 0);
@@ -317,7 +303,7 @@ function draw() {
     pin.setAttribute("transform", `translate(${f.x} ${f.y}) scale(${unit})`);
     pin.classList.toggle("picked", f.key === picked);
     const name = mode === "cafes" && view.w > 2.5 ? f.region : f.name;  // from afar, a city's cafes share one spot
-    label(f.x + (f.key === picked ? 13 : 10) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
+    label(f.x + (f.key === picked ? 22 : 14) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
   }
   const front = pins.get(picked);
   if (front && front !== layers.pins.lastChild) layers.pins.append(front);
@@ -833,26 +819,6 @@ function renderRoasters() {
   roasterMenu.querySelector("summary").textContent = traced.size ? `Roasters (${traced.size})` : "Roasters";
 }
 
-function renderPinMenu() {
-  const list = document.querySelector("#farmPins .farm-roaster-list");
-  list.replaceChildren();
-  for (const [name, style] of Object.entries(PIN_STYLES)) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "farm-pin";
-    button.setAttribute("aria-pressed", name === pinStyle);
-    drawPin(make("svg", { viewBox: "-11 -12 22 24", width: 22, height: 24 }, button), name, [], 0, "menu-" + name);
-    button.append(style.label);
-    button.onclick = () => {
-      pinStyle = name;
-      localStorage.setItem("farmPin", name);
-      renderPinMenu();
-      paintPins();
-    };
-    list.append(button);
-  }
-}
-
 function renderPanel() {
   const farm = farms.find(f => f.key === (picked || hovered));
   panel.hidden = !farm;
@@ -915,19 +881,35 @@ function setDesign(name) {
   renderPanel();
   localStorage.setItem("farmDesign", name);
   stage.dataset.design = name;
-  const [, title, icon] = DESIGNS.find(d => d[0] === name) || DESIGNS[0];
-  designButton.innerHTML = toolIcon(icon);
-  designButton.title = title;
-  designButton.setAttribute("aria-label", title);
+  for (const button of designBox?.children || []) button.setAttribute("aria-pressed", button.dataset.design === name);
   draw();
 }
 
-const designButton = document.getElementById("farmDesign");
-designButton.onclick = () => {
-  const next = (DESIGNS.findIndex(d => d[0] === design) + 1) % DESIGNS.length;
-  setDesign(DESIGNS[next][0]);
-  refit();
+// In Settings; the phone has no such choice.
+const designBox = document.getElementById("farmDesign");
+if (designBox) {
+  designBox.innerHTML = DESIGNS.map(([key, name, icon]) => `<button type="button" data-design="${key}" title="${name}" aria-label="${name}" aria-pressed="${key === design}">${toolIcon(icon)}</button>`).join("");
+  designBox.onclick = event => {
+    const button = event.target.closest("button");
+    if (button) setDesign(button.dataset.design);
+  };
+}
+
+const lookMenu = document.getElementById("farmLook");
+lookMenu.querySelector(".farm-looks").innerHTML = LOOKS.map(([key, name]) => `<button type="button" data-look="${key}">${thumb(key)}${name}</button>`).join("");
+lookMenu.querySelector(".farm-looks").onclick = event => {
+  const button = event.target.closest("button");
+  if (button) setLook(button.dataset.look);
 };
+function setLook(name) {
+  look = name;
+  localStorage.setItem("farmLook", name);
+  stage.dataset.look = name;
+  lookMenu.querySelector("summary").innerHTML = thumb(name);
+  for (const button of lookMenu.querySelectorAll("button")) button.setAttribute("aria-pressed", button.dataset.look === name);
+}
+setLook(look);
+
 const worldButton = document.getElementById("farmReset");
 worldButton.innerHTML = toolIcon(WORLD_ICON);
 worldButton.onclick = () => {
@@ -945,6 +927,7 @@ function goHome() {
 }
 
 const modeButtons = document.querySelectorAll("#farmMode button");
+for (const button of modeButtons) drawPin(make("svg", { viewBox: "-14 -14 28 28" }, button), button.dataset.mode, [], "");
 function showMode() {
   for (const button of modeButtons) button.setAttribute("aria-pressed", button.dataset.mode === mode);
   roasterMenu.hidden = mode === "cafes";  // cafes are not tied to roasters
@@ -986,7 +969,6 @@ window.renderFarms = async () => {
   regions = [];
   build();
   renderRoasters();
-  renderPinMenu();
   renderPanel();
   setDesign(design);
   if (first && mode === "cafes") goHome();

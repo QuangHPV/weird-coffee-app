@@ -23,7 +23,7 @@ private fun Color.css() = "#%06X".format(toArgb() and 0xFFFFFF)
 /** The page's colour names, filled from the app's theme. */
 private fun themeCss(p: Palette): String {
     val base = ":root { --bg: ${p.bg.css()}; --panel: ${p.panel.css()}; --text: ${p.text.css()}; --muted: ${p.muted.css()}; --line: ${p.line.css()}; --accent: ${p.accent.css()}; }"
-    return if (p.dark) "$base .farm-stage { --land: #242a30; --origin: #3d4a44; --hi: #5fe0cf; --halo: #14181c; --coast: #14181c; --dot: #f2b45a; }" else base
+    return if (p.dark) "$base .farm-stage, .farm-thumb { --land: #242a30; --origin: #3d4a44; --hi: #5fe0cf; --halo: #14181c; --coast: #14181c; --dot: #f2b45a; }" else base
 }
 
 /** The Farms map: the Mac page's own map (assets/farms), drawn from the beans saved on this phone. */
@@ -41,7 +41,7 @@ fun FarmsScreen(vm: AppState) {
                     layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(p.bg.toArgb())
                     settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true    // remembers the pin shape and theme
+                    settings.domStorageEnabled = true    // remembers the map theme
                     val web = this
                     addJavascriptInterface(object {
                         @JavascriptInterface fun takeLot(): String = (vm.mapLot ?: "").also { vm.mapLot = null }
