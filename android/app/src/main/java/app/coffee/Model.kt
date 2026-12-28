@@ -90,6 +90,7 @@ class Taste(o: JSONObject) {
     val profile = o.getInt("profile")
     val profiles = o.getJSONArray("profiles").objects { Profile(it.getInt("id"), it.getString("name")) }
     val votes: Map<String, Int> = o.getJSONObject("votes").let { v -> v.keys().asSequence().associateWith { v.getInt(it) } }
+    val tried = o.strings("tried").toSet()
     val picks = o.getJSONArray("picks").objects { Pick(it.getString("id"), it.strings("for"), it.strings("against"), it.optBoolean("wild")) }
     val tallies: List<Pair<String, List<Tally>>> = o.getJSONObject("tallies").let { t ->
         listOf("roasters", "farms", "regions", "varieties").map { key ->
@@ -153,13 +154,14 @@ val ORIGIN_AREAS = listOf(
 data class Filters(
     val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 120,   // max is per 200 g, 120 is any
     val inStock: Boolean = true,
+    val allTime: Boolean = false,                    // every listing ever seen, from every roaster
     val trustedOnly: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
     val includeUnknown: Boolean = false, val includeMinor: Boolean = true, val origins: Set<String> = emptySet(),
     val expr: List<String> = emptyList(),            // the process expression, see Expr.kt
     val brews: Set<String> = emptySet(),
     val sort: String = "per100g",
 ) {
-    val custom get() = copy(search = "") != Filters()
+    val custom get() = copy(search = "", allTime = false) != Filters()
 }
 
 private fun values(bean: Bean, field: String): List<String> {
@@ -177,12 +179,12 @@ private fun fitsFlavour(label: Label?, f: Filters): Boolean {
 
 /** skip is "origins", "process" or "flavour" when counting how many beans one field would match. */
 fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, skip: String? = null): Boolean {
-    if (bean.roaster !in roasters) return false
+    if (!f.allTime && bean.roaster !in roasters) return false
     // A search looks through every lot by name, whatever the filters say.
     val search = f.search.trim().lowercase()
     if (search.isNotEmpty()) return search.split(Regex("\\s+")).all { it in "${bean.title} ${bean.roaster}".lowercase() }
-    if (f.inStock && bean.soldOut) return false
-    if (f.trustedOnly && bean.roaster in stale) return false
+    if (f.inStock && !f.allTime && bean.soldOut) return false
+    if (f.trustedOnly && !f.allTime && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 120 && per200(bean.per100g) > f.max) return false
     if (f.brews.isNotEmpty() && brewKeys(bean.label).none { it in f.brews }) return false
     if (skip != "flavour" && f.flavours.isNotEmpty() && !fitsFlavour(bean.label, f)) return false

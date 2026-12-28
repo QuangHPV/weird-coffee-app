@@ -42,6 +42,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var profile by mutableIntStateOf(settings.profile)       // whose votes, Wish list and picks are shown
     var taste by mutableStateOf<Taste?>(null)                // as the Mac last worked it out
     var votes by mutableStateOf<Map<String, Int>>(emptyMap())
+    var tried by mutableStateOf<Set<String>>(emptySet())     // bags you have had; without a vote they wait for one
     var picks by mutableStateOf<List<Pick>>(emptyList())     // stay while you vote, until a shuffle or a new visit
     var forYou by mutableStateOf(false)
     private var shuffleSeed = ""
@@ -171,6 +172,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private fun showTaste(new: Taste, newPicks: Boolean) {
         taste = new
         votes = new.votes
+        tried = new.tried
         profile = new.profile
         settings.profile = profile
         if (newPicks || picks.isEmpty()) picks = new.picks
@@ -267,7 +269,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         poll?.cancel(); Checks.cancel(getApplication()); settings.disconnect(); connected = false; loaded = false
         cache.delete(); outbox.clear(); pending = 0; beans = emptyList(); beansJson = "[]"; tasks = emptyList(); ranking = emptyList()
-        profile = 0; settings.profile = 0; taste = null; votes = emptyMap(); picks = emptyList()
+        profile = 0; settings.profile = 0; taste = null; votes = emptyMap(); tried = emptySet(); picks = emptyList()
     }
 
     // ---- changes: applied here at once, sent to the Mac when it is reachable ----
@@ -282,6 +284,11 @@ class AppState(app: Application) : AndroidViewModel(app) {
                 val id = op.getString("id")
                 votes = votes + (id to op.getInt("vote"))
                 if (op.getInt("vote") < 0) { ranking = ranking - id; syncedRanking = syncedRanking - id }
+            }
+            "tried" -> if (mine(op)) {        // a tried bag leaves the Wish list
+                val id = op.getString("id")
+                tried = if (op.getBoolean("tried")) tried + id else tried - id
+                if (op.getBoolean("tried")) { ranking = ranking - id; syncedRanking = syncedRanking - id }
             }
             "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             "task_add" -> tasks = tasks + parseTask(op.getJSONObject("task"))
@@ -333,6 +340,10 @@ class AppState(app: Application) : AndroidViewModel(app) {
             "vote" -> {
                 api.obj("/api/vote", "PUT", JSONObject().put("id", op.getString("id")).put("vote", op.getInt("vote")).put("profile", op.opt("profile") ?: JSONObject.NULL))
                 if (mine(op) && op.getInt("vote") < 0) syncedRanking = syncedRanking - op.getString("id")
+            }
+            "tried" -> {
+                api.obj("/api/tried", "PUT", JSONObject().put("id", op.getString("id")).put("tried", op.getBoolean("tried")).put("profile", op.opt("profile") ?: JSONObject.NULL))
+                if (mine(op) && op.getBoolean("tried")) syncedRanking = syncedRanking - op.getString("id")
             }
             "roasters" -> api.obj("/api/roasters", "PUT", JSONObject().put("roasters", op.getJSONArray("names")))
             "decide" -> try {
@@ -388,6 +399,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun toggleWish(bean: Bean) = saveRanking(if (bean.id in ranking) ranking - bean.id else ranking + bean.id)
     /** Tapping the arrow that is already on takes the vote back. */
     fun vote(bean: Bean, value: Int) = enqueue(JSONObject().put("op", "vote").put("id", bean.id).put("vote", if (votes[bean.id] == value) 0 else value).owned())
+    fun toggleTried(bean: Bean) = enqueue(JSONObject().put("op", "tried").put("id", bean.id).put("tried", bean.id !in tried).owned())
     private fun JSONObject.owned() = if (profile > 0) put("profile", profile) else this
     fun saveRoasters(names: Set<String>) = enqueue(JSONObject().put("op", "roasters").put("names", JSONArray(names.toList())))
     fun decide(r: Replacement, accept: Boolean) = enqueue(JSONObject().put("op", "decide").put("old", r.oldId).put("new", r.newId).put("accept", accept))

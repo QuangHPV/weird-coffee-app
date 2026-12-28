@@ -59,7 +59,8 @@ fun BrowseScreen(vm: AppState, openProfiles: () -> Unit, openFilters: () -> Unit
     val byId = vm.beans.associateBy { it.id }
     val picks = vm.picks.associateBy { it.id }
     val shown = when {
-        vm.forYou -> vm.picks.mapNotNull { byId[it.id] }
+        // Tried bags waiting for a vote come first.
+        vm.forYou -> (vm.beans.filter { it.id in vm.tried && (vm.votes[it.id] ?: 0) == 0 } + vm.picks.mapNotNull { byId[it.id] }).distinct()
         focused == null || focused in matched -> matched
         else -> listOf(focused) + matched
     }
@@ -82,6 +83,7 @@ fun BrowseScreen(vm: AppState, openProfiles: () -> Unit, openFilters: () -> Unit
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt("${shown.size} ${if (shown.size == 1) "bean" else "beans"}", size = 15f, weight = 700)
                 Spacer(Modifier.weight(1f))
+                if (!vm.forYou) Chip("All time", if (vm.filters.allTime) "on" else "", { vm.filters = vm.filters.copy(allTime = !vm.filters.allTime); vm.focusId = null }, Modifier.padding(end = 8.dp))
                 if (vm.forYou) IconBtn(Icons.Shuffle, "Another selection", { vm.shuffle() }, boxed = true, tint = p.text, enabled = !vm.busy, size = 40.dp)
                 else IconBtn(Icons.Filters, if (vm.filters.custom) "Open filters, custom selection active" else "Open filters", openFilters, boxed = true,
                     tint = if (vm.filters.custom) p.accent else p.muted, size = 40.dp, badge = vm.filters.custom)
@@ -90,8 +92,8 @@ fun BrowseScreen(vm: AppState, openProfiles: () -> Unit, openFilters: () -> Unit
         if (!vm.forYou && vm.filters.search.isBlank()) items(vm.replacements, key = { "r" + it.oldId + it.newId }) { r -> ReplacementCard(r, byId, true) { vm.decide(r, it) } }
         items(shown, key = { it.id }) { bean ->
             BeanCard(
-                bean, bean.id in vm.ranking, vm.votes[bean.id] ?: 0, stale[bean.roaster], true,
-                { vm.toggleWish(bean) }, { vm.vote(bean, it) },
+                bean, bean.id in vm.ranking, vm.votes[bean.id] ?: 0, bean.id in vm.tried, stale[bean.roaster], true,
+                { vm.toggleWish(bean) }, { vm.vote(bean, it) }, { vm.toggleTried(bean) },
                 if (bean.id == vm.focusId) Modifier.border(2.dp, p.accent, RoundedCornerShape(6.dp)) else Modifier,
                 pick = if (vm.forYou) picks[bean.id] else null,
             )

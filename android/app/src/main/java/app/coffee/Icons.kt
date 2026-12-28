@@ -58,6 +58,8 @@ object Icons {
     val VoteUpFilled = icon("voteUpFilled", ARROW_UP, fill = true)
     val VoteDown = icon("voteDown", ARROW_DOWN)
     val VoteDownFilled = icon("voteDownFilled", ARROW_DOWN, fill = true)
+    val Bag = icon("bag", "M5 8h14l1 13H4z", "M8.5 11V7a3.5 3.5 0 0 1 7 0v4")
+    val BagFilled = icon("bagFilled", "M5 8h14l1 13H4z", "M8.5 8V7a3.5 3.5 0 0 1 7 0v1", fill = true)
     val Shuffle = icon("shuffle", "M3 7h3c5 0 6 10 11 10h4M3 17h3c2 0 3.3-1.5 4.4-3.5M13.5 9C14.5 7.7 15.6 7 17 7h4M18 4l3 3-3 3M18 14l3 3-3 3")
     val Person = icon("person", circle(12, 8, 4), "M4 21a8 8 0 0 1 16 0")
     val Dice = icon("dice", rect(4, 4, 16, 16, 3), "M9 9h.01M15 15h.01M15 9h.01M9 15h.01", width = 2.2f)

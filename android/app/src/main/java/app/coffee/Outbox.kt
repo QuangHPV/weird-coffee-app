@@ -41,10 +41,12 @@ class Outbox(private val file: File) {
             "roasters" -> { next.removeAll { it.getString("op") == "roasters" }; next.add(op) }
             "vote" -> {
                 next.removeAll { it.getString("op") == "vote" && it.getString("id") == op.getString("id") && sameProfile(it, op) }
-                // A downvote takes the bean off the Wish list, so a waiting Wish list change must forget it.
-                if (op.getInt("vote") < 0) next.filter { it.getString("op") == "ranking" && sameProfile(it, op) }.forEach { r ->
-                    for (key in listOf("ids", "base")) r.put(key, without(r.getJSONArray(key), op.getString("id")))
-                }
+                if (op.getInt("vote") < 0) forgetWish(next, op)
+                next.add(op)
+            }
+            "tried" -> {
+                next.removeAll { it.getString("op") == "tried" && it.getString("id") == op.getString("id") && sameProfile(it, op) }
+                if (op.getBoolean("tried")) forgetWish(next, op)
                 next.add(op)
             }
             "task_add" -> next.add(op)
@@ -73,6 +75,11 @@ class Outbox(private val file: File) {
         ops = next
         save()
     }
+}
+
+/** A downvote or a tried bag takes the bean off the Wish list, so a waiting Wish list change must forget it. */
+private fun forgetWish(ops: List<JSONObject>, op: JSONObject) = ops.filter { it.getString("op") == "ranking" && sameProfile(it, op) }.forEach { r ->
+    for (key in listOf("ids", "base")) r.put(key, without(r.getJSONArray(key), op.getString("id")))
 }
 
 private fun sameProfile(a: JSONObject, b: JSONObject) = a.optInt("profile") == b.optInt("profile")

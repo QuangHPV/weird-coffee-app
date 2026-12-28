@@ -154,8 +154,8 @@ private fun firstSeen(value: String): String? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BeanCard(
-    bean: Bean, saved: Boolean, vote: Int, stale: Source?, enabled: Boolean,
-    onHeart: () -> Unit, onVote: (Int) -> Unit, modifier: Modifier = Modifier, rail: (@Composable () -> Unit)? = null,
+    bean: Bean, saved: Boolean, vote: Int, tried: Boolean, stale: Source?, enabled: Boolean,
+    onHeart: () -> Unit, onVote: (Int) -> Unit, onTried: () -> Unit, modifier: Modifier = Modifier, rail: (@Composable () -> Unit)? = null,
     pick: Pick? = null,
 ) {
     val p = LocalPalette.current
@@ -193,6 +193,8 @@ fun BeanCard(
                         Modifier.onGloballyPositioned { heartAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) },
                         tint = if (saved) p.no else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp, glyphScale = pop.value,
                     )
+                    IconBtn(if (tried) Icons.BagFilled else Icons.Bag, if (tried) "Not tried after all: ${bean.title}" else "I have tried this bag: ${bean.title}", onTried,
+                        tint = if (tried) p.yes else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp)
                 }
                 val l = bean.label
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -207,7 +209,10 @@ fun BeanCard(
                             (bean.grams?.let { "%.0fg".format(it) } ?: "?g") + (bean.per100g?.let { ", $%.2f / 200g".format(per200(it)) } ?: ""), size = 12f,
                         )
                     }
-                    VoteBox(bean.title, vote, onVote)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        if (tried && vote == 0) Txt("How was it?", size = 12.5f, weight = 700, color = p.yes)
+                        VoteBox(bean.title, vote, onVote)
+                    }
                     if (bean.soldOut) Txt(
                         if (bean.gone) "Gone from roaster site" else "Sold out", size = 12f, weight = 700, color = p.no,
                         modifier = Modifier.border(1.dp, p.no.copy(alpha = .5f), RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -248,11 +253,7 @@ fun downColor(p: Palette) = if (p.dark) Color(0xFF9AA8FF) else Color(0xFF4C5FD5)
 private fun VoteBox(title: String, vote: Int, onVote: (Int) -> Unit) {
     val p = LocalPalette.current
     val color = if (vote > 0) upColor(p) else if (vote < 0) downColor(p) else p.text
-    val shape = RoundedCornerShape(19.dp)
-    Row(
-        Modifier.padding(end = 8.dp).background(if (vote == 0) p.bg else color.copy(alpha = .12f), shape).border(1.dp, if (vote == 0) p.line else color, shape),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         IconBtn(if (vote > 0) Icons.VoteUpFilled else Icons.VoteUp, if (vote > 0) "Take the upvote back: $title" else "Upvote: $title", { onVote(1) }, tint = color, size = 38.dp, iconSize = 19.dp)
         Txt(signed(vote), Modifier.width(22.dp), size = 14f, weight = 700, color = color, align = TextAlign.Center)
         IconBtn(if (vote < 0) Icons.VoteDownFilled else Icons.VoteDown, if (vote < 0) "Take the downvote back: $title" else "Downvote: $title", { onVote(-1) }, tint = color, size = 38.dp, iconSize = 19.dp)
