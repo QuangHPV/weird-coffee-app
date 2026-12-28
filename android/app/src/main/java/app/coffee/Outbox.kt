@@ -11,8 +11,12 @@ class Outbox(private val file: File) {
 
     private fun load(): List<JSONObject> = runCatching {
         val a = JSONArray(file.readText())
-        (0 until a.length()).map { a.getJSONObject(it) }
+        (0 until a.length()).map { fromOlder(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
+
+    /** Versions up to 0.4.8 called a downvote "archive". */
+    private fun fromOlder(op: JSONObject) = if (op.getString("op") != "archive") op else
+        JSONObject().put("op", "vote").put("id", op.getString("id")).put("vote", if (op.getBoolean("archived")) -1 else 0)
 
     private fun save() {
         val temp = File(file.path + ".tmp")
@@ -30,15 +34,15 @@ class Outbox(private val file: File) {
         val next = ops.toMutableList()
         when (kind) {
             "ranking" -> {
-                val old = next.firstOrNull { it.getString("op") == "ranking" }
+                val old = next.firstOrNull { it.getString("op") == "ranking" && sameProfile(it, op) }
                 if (old != null) { op.put("base", old.getJSONArray("base")); next.remove(old) }
                 next.add(op)
             }
             "roasters" -> { next.removeAll { it.getString("op") == "roasters" }; next.add(op) }
-            "archive" -> {
-                next.removeAll { it.getString("op") == "archive" && it.getString("id") == op.getString("id") }
-                // A dislike takes the bean off the Wish list, so a waiting Wish list change must forget it.
-                if (op.getBoolean("archived")) next.filter { it.getString("op") == "ranking" }.forEach { r ->
+            "vote" -> {
+                next.removeAll { it.getString("op") == "vote" && it.getString("id") == op.getString("id") && sameProfile(it, op) }
+                // A downvote takes the bean off the Wish list, so a waiting Wish list change must forget it.
+                if (op.getInt("vote") < 0) next.filter { it.getString("op") == "ranking" && sameProfile(it, op) }.forEach { r ->
                     for (key in listOf("ids", "base")) r.put(key, without(r.getJSONArray(key), op.getString("id")))
                 }
                 next.add(op)
@@ -70,6 +74,8 @@ class Outbox(private val file: File) {
         save()
     }
 }
+
+private fun sameProfile(a: JSONObject, b: JSONObject) = a.optInt("profile") == b.optInt("profile")
 
 private fun without(ids: JSONArray, id: String) = JSONArray((0 until ids.length()).map { ids.getString(it) }.filter { it != id })
 

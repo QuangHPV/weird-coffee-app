@@ -32,11 +32,9 @@
   .farm-map .area-name { fill: var(--ink); opacity: .55; letter-spacing: .02em; pointer-events: none; }
   .farm-map .pin { cursor: pointer; }
   .farm-map .pin .body { transition: transform .22s cubic-bezier(.3, 1.6, .5, 1), opacity .2s; }
-  .farm-map .pin .rim { stroke: var(--halo); stroke-width: 2.4px; paint-order: stroke; }
-  .farm-map .pin .dot { fill: var(--dot); }
+  .farm-map .pin .rim { fill: var(--halo); stroke: var(--halo); stroke-width: 1.6px; stroke-linejoin: round; }
   .farm-map .pin .hit { fill: transparent; }
   .farm-map .line { fill: none; stroke: var(--dot); stroke-width: 1.8px; stroke-linecap: round; }
-  .farm-map .crease { fill: none; stroke: var(--halo); stroke-width: 1.3px; stroke-linecap: round; opacity: .85; }
   .farm-map .pin:hover .body, .farm-map .pin:focus-visible .body { transform: scale(1.35); }
   .farm-map .pin.picked .body { transform: scale(1.6); opacity: 1; }
   .farm-map .pin.picked .rim { stroke: #fff; stroke-width: 3px; }
@@ -67,11 +65,8 @@
   .farm-panel { position: absolute; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; background: var(--panel); color: var(--text); border: 1px solid var(--line); }
   .farm-mode { display: flex; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; }
   .farm-mode button { display: grid; place-items: center; padding: 3px 10px; color: var(--text); }
-  .farm-mode svg { width: 28px; height: 28px; }
-  .farm-mode .dot { fill: currentColor; }
-  .farm-mode .crease { fill: none; stroke: var(--panel); stroke-width: 1.3px; stroke-linecap: round; }
-  .farm-mode .line { fill: none; stroke: currentColor; stroke-width: 1.8px; stroke-linecap: round; }
-  .farm-mode button[aria-pressed="true"] .crease { stroke: var(--accent); }
+  .farm-mode svg { width: 30px; height: 30px; }
+  .farm-mode .rim { fill: var(--panel); stroke: var(--panel); stroke-width: 2px; }
   .farm-layouts { display: flex; gap: 6px; }
   .farm-layouts button { display: grid; place-items: center; width: 44px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
   .farm-layouts button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--panel); }

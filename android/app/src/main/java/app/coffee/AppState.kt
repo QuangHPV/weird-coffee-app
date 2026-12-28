@@ -39,6 +39,12 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var mapLot: String? = null                 // a lot the Farms map should open on
     var focusId by mutableStateOf<String?>(null)   // a lot opened from the map: shown in Browse even when filtered out
     var ranking by mutableStateOf<List<String>>(emptyList())
+    var profile by mutableIntStateOf(settings.profile)       // whose votes, Wish list and picks are shown
+    var taste by mutableStateOf<Taste?>(null)                // as the Mac last worked it out
+    var votes by mutableStateOf<Map<String, Int>>(emptyMap())
+    var picks by mutableStateOf<List<Pick>>(emptyList())     // stay while you vote, until a shuffle or a new visit
+    var forYou by mutableStateOf(false)
+    private var shuffleSeed = ""
     var roasters by mutableStateOf<Set<String>>(emptySet())      // the ones the user follows
     var allRoasters by mutableStateOf<List<String>>(emptyList())
     var sources by mutableStateOf<List<Source>>(emptyList())
@@ -83,6 +89,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             beansJson = d.getJSONArray("beans").toString()
             ranking = d.getJSONObject("ranking").strings("ids")
             syncedRanking = ranking
+            d.optJSONObject("taste")?.let { showTaste(Taste(it), true) }
             roasters = d.getJSONObject("roasters").strings("selected").toSet()
             applyUpdate(d.getJSONObject("update"))
             d.optJSONObject("backlog")?.let { tasks = parseTasks(it.getJSONObject("document")) }
@@ -118,15 +125,18 @@ class AppState(app: Application) : AndroidViewModel(app) {
     suspend fun refresh() {
         try {
             val beansJson = api.arr("/api/beans")
-            val rankingJson = api.obj("/api/ranking")
+            val asked = profile
+            val tasteJson = readTaste()
+            val rankingJson = api.obj("/api/ranking?profile=${tasteJson.getInt("profile")}")
             val roastersJson = api.obj("/api/roasters")
             val updateJson = api.obj("/api/update")
             val pendingJson = api.arr("/api/replacements")
-            if (outbox.ops.isNotEmpty()) return      // a change was made meanwhile: send it first, then read
+            if (outbox.ops.isNotEmpty() || profile != asked) return      // a change was made meanwhile: send it first, then read
             beans = parseBeans(beansJson)
             this.beansJson = beansJson.toString()
             ranking = rankingJson.strings("ids")
             syncedRanking = ranking
+            showTaste(Taste(tasteJson), false)
             roasters = roastersJson.strings("selected").toSet()
             applyUpdate(updateJson)
             replacements = (0 until pendingJson.length()).map {
@@ -146,7 +156,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             settings.seenBeans = beans.map { it.id }.toSet()
             viewModelScope.launch { checkUpdate() }
             runCatching {
-                val d = JSONObject().put("beans", beansJson).put("ranking", rankingJson).put("roasters", roastersJson).put("update", updateJson)
+                val d = JSONObject().put("beans", beansJson).put("ranking", rankingJson).put("taste", tasteJson).put("roasters", roastersJson).put("update", updateJson)
                 backlogJson?.let { d.put("backlog", it) }
                 cache.writeText(d.toString())
             }
@@ -154,6 +164,43 @@ class AppState(app: Application) : AndroidViewModel(app) {
             if (e.status == 401) signedOut()
             offline = true
         }
+    }
+
+    private suspend fun readTaste() = api.obj("/api/taste?profile=${profile.takeIf { it > 0 } ?: ""}&shuffle=$shuffleSeed")
+
+    private fun showTaste(new: Taste, newPicks: Boolean) {
+        taste = new
+        votes = new.votes
+        profile = new.profile
+        settings.profile = profile
+        if (newPicks || picks.isEmpty()) picks = new.picks
+    }
+
+    /** Reads a new set of picks; needs the Mac. */
+    fun shuffle() = act {
+        shuffleSeed = java.util.UUID.randomUUID().toString().take(6)
+        showTaste(Taste(readTaste()), true)
+    }
+
+    fun showForYou(on: Boolean) {
+        if (on && !forYou) taste?.let { picks = it.picks }
+        forYou = on
+        focusId = null
+    }
+
+    /** Switches only once the Mac has answered, so one profile's list is never shown under another's name. */
+    fun chooseProfile(id: Int) = act { openProfile(id) }
+
+    fun addProfile(name: String) = act { openProfile(api.obj("/api/profiles", "POST", JSONObject().put("name", name)).getInt("id")) }
+
+    private suspend fun openProfile(id: Int) {
+        flush()
+        val list = api.obj("/api/ranking?profile=$id").strings("ids")
+        val new = Taste(api.obj("/api/taste?profile=$id"))
+        ranking = list
+        syncedRanking = list
+        showTaste(new, true)
+        outbox.ops.forEach { applyLocal(it) }
     }
 
     private suspend fun checkUpdate() {
@@ -220,20 +267,21 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun disconnect() {
         poll?.cancel(); Checks.cancel(getApplication()); settings.disconnect(); connected = false; loaded = false
         cache.delete(); outbox.clear(); pending = 0; beans = emptyList(); beansJson = "[]"; tasks = emptyList(); ranking = emptyList()
+        profile = 0; settings.profile = 0; taste = null; votes = emptyMap(); picks = emptyList()
     }
 
     // ---- changes: applied here at once, sent to the Mac when it is reachable ----
 
     private fun applyLocal(op: JSONObject) {
         when (op.getString("op")) {
-            "ranking" -> {      // a heart removes the dislike
+            "ranking" -> if (mine(op)) {      // a heart removes the downvote
                 ranking = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
-                beans = beans.map { if (it.archived && it.id in ranking) it.disliked(false) else it }
+                votes = votes.filterNot { it.value < 0 && it.key in ranking }
             }
-            "archive" -> {      // a dislike removes the heart
+            "vote" -> if (mine(op)) {         // a downvote removes the heart
                 val id = op.getString("id")
-                beans = beans.map { if (it.id == id) it.disliked(op.getBoolean("archived")) else it }
-                if (op.getBoolean("archived")) { ranking = ranking - id; syncedRanking = syncedRanking - id }
+                votes = votes + (id to op.getInt("vote"))
+                if (op.getInt("vote") < 0) { ranking = ranking - id; syncedRanking = syncedRanking - id }
             }
             "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }
             "task_add" -> tasks = tasks + parseTask(op.getJSONObject("task"))
@@ -249,6 +297,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Whether a change belongs to the profile on screen. */
+    private fun mine(op: JSONObject) = op.optInt("profile", profile) == profile
 
     private fun enqueue(op: JSONObject) {
         outbox.add(op)
@@ -279,9 +330,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     private suspend fun send(op: JSONObject) {
         when (op.getString("op")) {
             "ranking" -> sendRanking(op)
-            "archive" -> {
-                api.obj("/api/archive", "PUT", JSONObject().put("id", op.getString("id")).put("archived", op.getBoolean("archived")))
-                if (op.getBoolean("archived")) syncedRanking = syncedRanking - op.getString("id")
+            "vote" -> {
+                api.obj("/api/vote", "PUT", JSONObject().put("id", op.getString("id")).put("vote", op.getInt("vote")).put("profile", op.opt("profile") ?: JSONObject.NULL))
+                if (mine(op) && op.getInt("vote") < 0) syncedRanking = syncedRanking - op.getString("id")
             }
             "roasters" -> api.obj("/api/roasters", "PUT", JSONObject().put("roasters", op.getJSONArray("names")))
             "decide" -> try {
@@ -295,11 +346,13 @@ class AppState(app: Application) : AndroidViewModel(app) {
         val base = op.getJSONArray("base").let { a -> (0 until a.length()).map { a.getString(it) } }
         val mine = op.getJSONArray("ids").let { a -> (0 until a.length()).map { a.getString(it) } }
         val known = beans.map { it.id }.toSet()
+        val owner = op.opt("profile") ?: JSONObject.NULL
         repeat(3) {
-            val now = api.obj("/api/ranking")
+            val now = api.obj("/api/ranking?profile=${op.optInt("profile").takeIf { it > 0 } ?: ""}")
             val merged = mergeRanking(base, mine, now.strings("ids")).filter { it in known || known.isEmpty() }
             try {
-                api.obj("/api/ranking", "PUT", JSONObject().put("ids", JSONArray(merged)).put("revision", now.opt("revision") ?: JSONObject.NULL))
+                api.obj("/api/ranking", "PUT", JSONObject().put("ids", JSONArray(merged)).put("revision", now.opt("revision") ?: JSONObject.NULL).put("profile", owner))
+                if (!mine(op)) return
                 syncedRanking = merged
                 if (outbox.ops.size == 1 && outbox.ops[0] === op) ranking = merged
                 return
@@ -321,7 +374,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
         throw ApiException("The backlog kept changing on the Mac")
     }
 
-    fun saveRanking(ids: List<String>) = enqueue(JSONObject().put("op", "ranking").put("ids", JSONArray(ids)).put("base", JSONArray(syncedRanking)))
+    fun saveRanking(ids: List<String>) = enqueue(JSONObject().put("op", "ranking").put("ids", JSONArray(ids)).put("base", JSONArray(syncedRanking)).owned())
     fun showOnMap(id: String) { mapLot = id; tab = 3 }
 
     /** Opens a lot from the map in Browse; false for a roaster that is not followed. */
@@ -333,7 +386,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleWish(bean: Bean) = saveRanking(if (bean.id in ranking) ranking - bean.id else ranking + bean.id)
-    fun setArchived(bean: Bean, archived: Boolean) = enqueue(JSONObject().put("op", "archive").put("id", bean.id).put("archived", archived))
+    /** Tapping the arrow that is already on takes the vote back. */
+    fun vote(bean: Bean, value: Int) = enqueue(JSONObject().put("op", "vote").put("id", bean.id).put("vote", if (votes[bean.id] == value) 0 else value).owned())
+    private fun JSONObject.owned() = if (profile > 0) put("profile", profile) else this
     fun saveRoasters(names: Set<String>) = enqueue(JSONObject().put("op", "roasters").put("names", JSONArray(names.toList())))
     fun decide(r: Replacement, accept: Boolean) = enqueue(JSONObject().put("op", "decide").put("old", r.oldId).put("new", r.newId).put("accept", accept))
 

@@ -99,6 +99,7 @@ private fun Main(vm: AppState) {
     val p = LocalPalette.current
     var settings by remember { mutableStateOf(false) }
     var filters by remember { mutableStateOf(false) }
+    var profiles by remember { mutableStateOf(false) }
     var session by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     var flights by remember { mutableStateOf(listOf<Pair<Int, Offset>>()) }
@@ -153,7 +154,7 @@ private fun Main(vm: AppState) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     settings -> SettingsScreen(vm) { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
-                    vm.tab == 0 -> BrowseScreen(vm) { session++; filters = true }
+                    vm.tab == 0 -> BrowseScreen(vm, { profiles = true }) { session++; filters = true }
                     vm.tab == 1 -> WishScreen(vm)
                     vm.tab == 2 -> ActivityScreen(vm)
                     vm.tab == 3 -> FarmsScreen(vm)
@@ -185,6 +186,7 @@ private fun Main(vm: AppState) {
             }
         }
         BottomSheet(filters, { filters = false }) { FilterContent(vm, session) { filters = false } }
+        BottomSheet(profiles, { profiles = false }) { ProfileSheet(vm) { profiles = false } }
         for ((id, from) in flights) key(id) { FlyingHeart(from, wishAt) { flights = flights.filter { it.first != id }; landed++ } }
     }
     }

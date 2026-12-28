@@ -22,6 +22,9 @@ private fun icon(name: String, vararg paths: String, fill: Boolean = false, widt
     return builder.build()
 }
 
+private const val ARROW_UP = "M12 3 21 13h-5v8H8v-8H3z"
+private const val ARROW_DOWN = "M12 21 3 11h5V3h8v8h5z"
+
 private fun circle(cx: Number, cy: Number, r: Number): String {
     val x = cx.toFloat(); val y = cy.toFloat(); val k = r.toFloat()
     return "M${x - k} ${y}a$k $k 0 1 0 ${2 * k} 0a$k $k 0 1 0 ${-2 * k} 0Z"
@@ -40,9 +43,6 @@ object Icons {
     val BrewMoka = icon("brewMoka", "M8 3h8l-2 8h-4zM10 13h4l2 8H8zM9 12h6M16 5l4 1-3 5")
     val Heart = icon("heart", "M20.6 5.7a5.3 5.3 0 0 0-7.5 0L12 6.8l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.6-7.8a5.3 5.3 0 0 0 0-7.5Z", width = 1.65f)
     val HeartFilled = icon("heartFilled", "M20.6 5.7a5.3 5.3 0 0 0-7.5 0L12 6.8l-1.1-1.1a5.3 5.3 0 0 0-7.5 7.5L12 21l8.6-7.8a5.3 5.3 0 0 0 0-7.5Z", fill = true, width = 1.65f)
-    private const val THUMB_DOWN = "M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"
-    val Dislike = icon("dislike", "M17 14V2", THUMB_DOWN, width = 1.7f)
-    val DislikeFilled = icon("dislikeFilled", THUMB_DOWN, fill = true, width = 1.7f)
     val Gear = icon(
         "gear", circle(12, 12, 3),
         "M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z",
@@ -54,6 +54,13 @@ object Icons {
     val Forward = icon("forward", "M9 5l7 7-7 7", width = 2f)
     val Down = icon("down", "M6 9l6 6 6-6", width = 2f)
     val Plus = icon("plus", "M12 5v14M5 12h14", width = 2f)
+    val VoteUp = icon("voteUp", ARROW_UP)
+    val VoteUpFilled = icon("voteUpFilled", ARROW_UP, fill = true)
+    val VoteDown = icon("voteDown", ARROW_DOWN)
+    val VoteDownFilled = icon("voteDownFilled", ARROW_DOWN, fill = true)
+    val Shuffle = icon("shuffle", "M3 7h3c5 0 6 10 11 10h4M3 17h3c2 0 3.3-1.5 4.4-3.5M13.5 9C14.5 7.7 15.6 7 17 7h4M18 4l3 3-3 3M18 14l3 3-3 3")
+    val Person = icon("person", circle(12, 8, 4), "M4 21a8 8 0 0 1 16 0")
+    val Dice = icon("dice", rect(4, 4, 16, 16, 3), "M9 9h.01M15 15h.01M15 9h.01M9 15h.01", width = 2.2f)
     val Close = icon("close", "M6 6l12 12M18 6L6 18", width = 2f)
     val Check = icon("check", "M5 12.5l4.5 4.5L19 7", width = 2.2f)
     val Trash = icon("trash", "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3", width = 1.8f)

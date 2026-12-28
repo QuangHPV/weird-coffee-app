@@ -187,39 +187,43 @@ function build() {
   paintPins();
 }
 
-// A farmhouse for farms, a cup for cafes. "shape" is the silhouette (filled, or sliced between traced roasters);
-// "extra" is drawn over it. Sizes are for a pin about 16 px tall.
+// A red barn for farms, a striped shop with a mug for cafes, drawn like a cartoon: flat colours, one thick dark line.
+// "shape" is the part that takes the traced roasters' colours; "over" is drawn on it.
+const INK = "#3a2115", CREAM = "#fff6e2", RED = "#dc4a35";
+const line = (d, stroke, width) => ["path", { d, fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round" }];
+const solid = (d, fill, width = 1.1) => ["path", { d, fill, stroke: INK, "stroke-width": width, "stroke-linejoin": "round" }];
+const ROOF = "M-9 .4L-6.7 -5L0 -8.9L6.7 -5L9 .4";
+const awning = [-8.5, -5.1, -1.7, 1.7, 5.1];    // left edge of each stripe
 const PINS = {
   farms: {
-    shape: [["path", { d: "M-7 8.5V-1.5L0 -8.5L7 -1.5V8.5Z" }]],
-    extra: [["path", { d: "M-2.5 8.5V2.4H2.5V8.5", class: "crease" }], ["path", { d: "M-7.6 -1L0 -8.6L7.6 -1", class: "crease" }]],
+    outline: "M-9.6 .8L-7.1 -5.5L0 -9.7L7.1 -5.5L9.6 .8L7.8 1.4V9H-7.8V1.4Z", shape: "M-7.4 8.6V-2L-6 -5L0 -8.4L6 -5L7.4 -2V8.6Z", colour: RED,
+    over: [line(ROOF, INK, 3.6), line(ROOF, CREAM, 1.7), solid("M-1.7 -4.6H1.7V-1.5H-1.7Z", "#ffd257", .9),
+      solid("M-3.7 1.6H3.7V8.6H-3.7Z", CREAM, 1), line("M-3.2 2.1L3.2 8.1M3.2 2.1L-3.2 8.1", RED, 1.2)],
   },
   cafes: {
-    shape: [["path", { d: "M-8 -3H4V-1.6H5.5A3.4 3.4 0 0 1 5.5 5.2H3.6A5 5 0 0 1 -1 8.5H-3A5 5 0 0 1 -8 3.5ZM4 .4V3.2H5.5A1.4 1.4 0 0 0 5.5 .4Z", "fill-rule": "evenodd" }]],
-    extra: [["path", { d: "M-4.4 -9.8C-5.8 -8.2 -3 -7.4 -4.4 -5.8M.4 -9.8C-1 -8.2 1.8 -7.4 .4 -5.8", class: "line" }]],
+    outline: "M-7.6 -9H7.6L9.1 -3V-1L7.6 .6V9H-7.6V.6L-9.1 -1V-3Z", shape: "M-7.1 -4H7.1V8.6H-7.1Z", colour: "#ffd98a",
+    over: [["path", { d: "M2.6 2.6H4A1.6 1.6 0 0 1 4 5.8H2.4", fill: "none", stroke: INK, "stroke-width": 1.4 }],
+      solid("M-4.2 1.4H2.8V4.6A2.6 2.6 0 0 1 .2 7.2H-1.6A2.6 2.6 0 0 1 -4.2 4.6Z", "#ffffff", 1.1),
+      ...awning.map((x, i) => solid(`M${x * .86} -8.6H${(x + 3.4) * .86}L${x + 3.4} -3V-1.9A1.7 1.7 0 0 1 ${x} -1.9V-3Z`, i % 2 ? CREAM : RED, .9))],
   },
 };
 
-// Draws one pin shape into `parent`: a single fill, or one slice per colour (several traced roasters).
+// Draws one pin into `parent`: the usual colour, or one slice per colour (several traced roasters).
 function drawPin(parent, kind, colours, id) {
-  const style = PINS[kind];
+  const pin = PINS[kind];
   const g = make("g", { transform: "scale(1.3)" }, parent);
+  make("path", { d: pin.outline, class: "rim" }, g);
   if (colours.length > 1) {
-    const clip = make("clipPath", { id: "shape-" + id }, g);
-    for (const [tag, attributes] of style.shape) make(tag, attributes, clip);
+    make("path", { d: pin.shape }, make("clipPath", { id: "shape-" + id }, g));
     const slices = make("g", { "clip-path": `url(#shape-${id})` }, g);
     colours.forEach((colour, i) => {
       const at = k => `${14 * Math.sin(2 * Math.PI * k / colours.length)} ${-14 * Math.cos(2 * Math.PI * k / colours.length)}`;
       make("path", { d: `M0 0L${at(i)}A14 14 0 0 1 ${at(i + 1)}Z`, fill: colour }, slices);
     });
-    for (const [tag, attributes] of style.shape) make(tag, { ...attributes, class: "rim", fill: "none" }, g);
-  } else {
-    for (const [tag, attributes] of style.shape) {
-      const shape = make(tag, { ...attributes, class: "rim dot" }, g);
-      if (colours.length) shape.style.fill = colours[0];
-    }
   }
-  for (const [tag, attributes] of style.extra) make(tag, attributes, g);
+  const [tag, attributes] = solid(pin.shape, colours.length > 1 ? "none" : colours[0] || pin.colour, 1.3);
+  make(tag, attributes, g);
+  for (const [tag, attributes] of pin.over) make(tag, attributes, g);
 }
 
 // A pin's shape: the usual colour, or the traced roasters' colours as slices when there are several.
@@ -303,7 +307,7 @@ function draw() {
     pin.setAttribute("transform", `translate(${f.x} ${f.y}) scale(${unit})`);
     pin.classList.toggle("picked", f.key === picked);
     const name = mode === "cafes" && view.w > 2.5 ? f.region : f.name;  // from afar, a city's cafes share one spot
-    label(f.x + (f.key === picked ? 22 : 14) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
+    label(f.x + (f.key === picked ? 24 : 16) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
   }
   const front = pins.get(picked);
   if (front && front !== layers.pins.lastChild) layers.pins.append(front);

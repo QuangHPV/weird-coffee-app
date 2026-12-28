@@ -20,12 +20,11 @@ class Label(
 
 class Bean(
     val id: String, val roaster: String, val title: String, val url: String, val price: Double?, val grams: Double?,
-    val per100g: Double?, val available: Boolean, val gone: Boolean, val firstSeen: String, val archived: Boolean, val label: Label?,
+    val per100g: Double?, val available: Boolean, val gone: Boolean, val firstSeen: String, val label: Label?,
     val lastSeen: String, val farm: String?,
 ) {
     val soldOut get() = !available || gone
     var isNew = false   // first seen in the latest scan
-    fun disliked(on: Boolean) = Bean(id, roaster, title, url, price, grams, per100g, available, gone, firstSeen, on, label, lastSeen, farm).also { it.isNew = isNew }
     /** Has a pin on the Farms map: one origin the map knows, and a named farm or producer (farm-map.js, collect). */
     val onMap: Boolean get() {
         val l = label ?: return false
@@ -66,7 +65,7 @@ fun parseBean(o: JSONObject): Bean {
         if (o.isNull("price")) null else o.optDouble("price"), if (o.isNull("grams")) null else o.optDouble("grams"),
         if (o.isNull("per100g")) null else o.optDouble("per100g"),
         o.optInt("available") == 1 || o.optBoolean("available"), o.optInt("gone") == 1 || o.optBoolean("gone"),
-        o.optString("first_seen"), o.optBoolean("archived"), label,
+        o.optString("first_seen"), label,
         o.optString("last_seen"), o.optJSONObject("farm")?.text("farm"),
     )
 }
@@ -79,6 +78,29 @@ fun parseBeans(a: JSONArray): List<Bean> {
     beans.forEach { it.isNew = !it.soldOut && it.firstSeen == latest }
     return beans
 }
+
+// ---- votes and picks of one profile (engine/taste on the Mac works them out) ----
+
+class Profile(val id: Int, val name: String)
+/** One recommended bean: the traits you like, the ones you do not, and whether it is a guess outside your usual taste. */
+class Pick(val id: String, val good: List<String>, val bad: List<String>, val wild: Boolean)
+class Tally(val name: String, val sum: Int)
+
+class Taste(o: JSONObject) {
+    val profile = o.getInt("profile")
+    val profiles = o.getJSONArray("profiles").objects { Profile(it.getInt("id"), it.getString("name")) }
+    val votes: Map<String, Int> = o.getJSONObject("votes").let { v -> v.keys().asSequence().associateWith { v.getInt(it) } }
+    val picks = o.getJSONArray("picks").objects { Pick(it.getString("id"), it.strings("for"), it.strings("against"), it.optBoolean("wild")) }
+    val tallies: List<Pair<String, List<Tally>>> = o.getJSONObject("tallies").let { t ->
+        listOf("roasters", "farms", "regions", "varieties").map { key ->
+            key.replaceFirstChar { it.uppercase() } to t.getJSONArray(key).objects { Tally(it.getString("name"), it.getInt("up") - it.getInt("down")) }
+        }.filter { it.second.isNotEmpty() }
+    }
+}
+
+private fun <T> JSONArray.objects(make: (JSONObject) -> T) = (0 until length()).map { make(getJSONObject(it)) }
+
+fun signed(n: Int) = if (n > 0) "+$n" else if (n < 0) "\u2212${-n}" else "0"
 
 // ---- filters (same rules as the phone web app) ----
 
@@ -131,7 +153,7 @@ val ORIGIN_AREAS = listOf(
 data class Filters(
     val search: String = "", val flavours: Set<String> = emptySet(), val max: Int = 120,   // max is per 200 g, 120 is any
     val inStock: Boolean = true,
-    val trustedOnly: Boolean = false, val showArchived: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
+    val trustedOnly: Boolean = false, val roastMin: Int = 0, val roastMax: Int = 2,
     val includeUnknown: Boolean = false, val includeMinor: Boolean = true, val origins: Set<String> = emptySet(),
     val expr: List<String> = emptyList(),            // the process expression, see Expr.kt
     val brews: Set<String> = emptySet(),
@@ -159,8 +181,7 @@ fun matches(bean: Bean, f: Filters, roasters: Set<String>, stale: Set<String>, s
     // A search looks through every lot by name, whatever the filters say.
     val search = f.search.trim().lowercase()
     if (search.isNotEmpty()) return search.split(Regex("\\s+")).all { it in "${bean.title} ${bean.roaster}".lowercase() }
-    if (bean.archived != f.showArchived) return false
-    if (f.inStock && !f.showArchived && bean.soldOut) return false
+    if (f.inStock && bean.soldOut) return false
     if (f.trustedOnly && bean.roaster in stale) return false
     if (bean.per100g != null && bean.per100g > 0 && f.max < 120 && per200(bean.per100g) > f.max) return false
     if (f.brews.isNotEmpty() && brewKeys(bean.label).none { it in f.brews }) return false

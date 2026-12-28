@@ -70,7 +70,7 @@ class CheckWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
             val followed = api.obj("/api/roasters").strings("selected").toSet()
             val seen = settings.seenBeans
             if (seen.isNotEmpty()) {
-                val fresh = beans.filter { it.id !in seen && !it.archived && !it.soldOut && (followed.isEmpty() || it.roaster in followed) }
+                val fresh = beans.filter { it.id !in seen && !it.soldOut && (followed.isEmpty() || it.roaster in followed) }
                 if (fresh.isNotEmpty()) {
                     val names = fresh.take(2).joinToString(", ") { it.title } + if (fresh.size > 2) " and ${fresh.size - 2} more" else ""
                     Checks.show(applicationContext, 1, if (fresh.size == 1) "1 new bean" else "${fresh.size} new beans", names)

@@ -31,7 +31,7 @@ class MergeTest {
     }
 
     @Test fun searchFindsALotByNameWhateverTheFiltersSay() {
-        val bean = Bean("a", "Homeground", "El Diviso - Sidra", "", 54.0, 100.0, 54.0, false, true, "", true, null, "", null)
+        val bean = Bean("a", "Homeground", "El Diviso - Sidra", "", 54.0, 100.0, 54.0, false, true, "", null, "", null)
         fun found(search: String, roasters: Set<String> = setOf("Homeground")) = matches(bean, Filters(search = search), roasters, emptySet())
         assertEquals(listOf(true, true, false, false), listOf(found("sidra diviso"), found("homeground"), found("kenya"), found("")))
         assertEquals(false, found("sidra", setOf("Nylon")))

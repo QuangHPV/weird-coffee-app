@@ -32,6 +32,10 @@ class Settings(context: Context) {
     var theme: String
         get() = prefs.getString("theme", "system") ?: "system"
         set(value) = prefs.edit().putString("theme", value).apply()
+    /** The chosen profile, 0 for the Mac's first one. */
+    var profile: Int
+        get() = prefs.getInt("profile", 0)
+        set(value) = prefs.edit().putInt("profile", value).apply()
     var wishLevel: Int
         get() = prefs.getInt("wishLevel", 2)
         set(value) = prefs.edit().putInt("wishLevel", value).apply()

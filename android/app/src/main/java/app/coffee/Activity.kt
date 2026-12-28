@@ -211,7 +211,7 @@ fun RunDetail(vm: AppState, run: Run, onBack: () -> Unit) {
                             Muted(e.roaster, size = 12f)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Txt(e.title, Modifier.weight(1f), size = 14.5f, weight = 550)
-                                if (byId[e.beanId]?.archived == true) Tag("Disliked")
+                                if (vm.votes[e.beanId] == -1) Tag("Downvoted")
                             }
                             if (e.detail.isNotEmpty()) Txt(e.detail, size = 13f, weight = 600)
                         }

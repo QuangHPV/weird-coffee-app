@@ -125,7 +125,6 @@ fun ColumnScope.FilterContent(vm: AppState, session: Int, onClose: () -> Unit) {
         Column(Modifier.padding(top = 10.dp)) {
             CheckRow("In stock only", f.inStock, { f = f.copy(inStock = it) })
             CheckRow("Surely in-stock lots only", f.trustedOnly, { f = f.copy(trustedOnly = it) })
-            CheckRow("Disliked beans", f.showArchived, { f = f.copy(showArchived = it) })
         }
         Section("Roaster") {
             Column {

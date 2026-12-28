@@ -154,8 +154,9 @@ private fun firstSeen(value: String): String? {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BeanCard(
-    bean: Bean, saved: Boolean, stale: Source?, enabled: Boolean,
-    onHeart: () -> Unit, onArchive: () -> Unit, modifier: Modifier = Modifier, rail: (@Composable () -> Unit)? = null,
+    bean: Bean, saved: Boolean, vote: Int, stale: Source?, enabled: Boolean,
+    onHeart: () -> Unit, onVote: (Int) -> Unit, modifier: Modifier = Modifier, rail: (@Composable () -> Unit)? = null,
+    pick: Pick? = null,
 ) {
     val p = LocalPalette.current
     val uri = LocalUriHandler.current
@@ -192,8 +193,6 @@ fun BeanCard(
                         Modifier.onGloballyPositioned { heartAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) },
                         tint = if (saved) p.no else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp, glyphScale = pop.value,
                     )
-                    IconBtn(if (bean.archived) Icons.DislikeFilled else Icons.Dislike, if (bean.archived) "Remove dislike: ${bean.title}" else "Dislike: ${bean.title}", onArchive,
-                        tint = if (bean.archived) p.text else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp)
                 }
                 val l = bean.label
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -208,6 +207,7 @@ fun BeanCard(
                             (bean.grams?.let { "%.0fg".format(it) } ?: "?g") + (bean.per100g?.let { ", $%.2f / 200g".format(per200(it)) } ?: ""), size = 12f,
                         )
                     }
+                    VoteBox(bean.title, vote, onVote)
                     if (bean.soldOut) Txt(
                         if (bean.gone) "Gone from roaster site" else "Sold out", size = 12f, weight = 700, color = p.no,
                         modifier = Modifier.border(1.dp, p.no.copy(alpha = .5f), RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 3.dp),
@@ -223,6 +223,7 @@ fun BeanCard(
                         else if (roast > 0) TasteMeter("light", "dark", 3, roast, l.roastRange?.map { ROAST_LEVELS.indexOf(it) + 1 }, l.whyRoast, "Roast", roastDot, ROAST_LEVELS)
                     } else Muted("Not labelled")
                 }
+                pick?.let { WhyPicked(it) }
                 val brews = brewKeys(l)
                 if (brews.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (brew in BREWS) if (brew.key in brews) Box(Modifier.semantics { contentDescription = "Good for ${brew.name.lowercase()}" }) { Glyph(brew.icon, p.muted, 17.dp) }
@@ -236,6 +237,41 @@ fun BeanCard(
                 if (stale?.late == true) Txt(if (stale.lastOk == null) "Never checked" else "Checked ${ageText(stale.ageMs())} ago", size = 11f, weight = 650, color = p.warn)
             }
         }
+    }
+}
+
+fun upColor(p: Palette) = if (p.dark) Color(0xFFFF8A50) else Color(0xFFD9480F)
+fun downColor(p: Palette) = if (p.dark) Color(0xFF9AA8FF) else Color(0xFF4C5FD5)
+
+/** Up arrow, your vote, down arrow. */
+@Composable
+private fun VoteBox(title: String, vote: Int, onVote: (Int) -> Unit) {
+    val p = LocalPalette.current
+    val color = if (vote > 0) upColor(p) else if (vote < 0) downColor(p) else p.text
+    val shape = RoundedCornerShape(19.dp)
+    Row(
+        Modifier.padding(end = 8.dp).background(if (vote == 0) p.bg else color.copy(alpha = .12f), shape).border(1.dp, if (vote == 0) p.line else color, shape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconBtn(if (vote > 0) Icons.VoteUpFilled else Icons.VoteUp, if (vote > 0) "Take the upvote back: $title" else "Upvote: $title", { onVote(1) }, tint = color, size = 38.dp, iconSize = 19.dp)
+        Txt(signed(vote), Modifier.width(22.dp), size = 14f, weight = 700, color = color, align = TextAlign.Center)
+        IconBtn(if (vote < 0) Icons.VoteDownFilled else Icons.VoteDown, if (vote < 0) "Take the downvote back: $title" else "Downvote: $title", { onVote(-1) }, tint = color, size = 38.dp, iconSize = 19.dp)
+    }
+}
+
+/** Why a bean was picked: a wild card, the traits you like, then the ones you do not. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WhyPicked(pick: Pick) {
+    val p = LocalPalette.current
+    @Composable fun Mark(icon: androidx.compose.ui.graphics.vector.ImageVector, text: String, color: Color) = Row(
+        Modifier.background(color.copy(alpha = .11f), RoundedCornerShape(12.dp)).padding(horizontal = 9.dp, vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) { Glyph(icon, color, 12.dp); Txt(text, size = 12f, weight = 600, color = color) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (pick.wild) Mark(Icons.Dice, "Wild card", p.text)
+        for (trait in pick.good) Mark(Icons.VoteUpFilled, trait, upColor(p))
+        for (trait in pick.bad) Mark(Icons.VoteDownFilled, trait, downColor(p))
     }
 }
 
