@@ -42,7 +42,8 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var profile by mutableIntStateOf(settings.profile)       // whose votes, Wish list and picks are shown
     var taste by mutableStateOf<Taste?>(null)                // as the Mac last worked it out
     var votes by mutableStateOf<Map<String, Int>>(emptyMap())
-    var tried by mutableStateOf<Set<String>>(emptySet())     // bags you have had; without a vote they wait for one
+    var tried by mutableStateOf<Set<String>>(emptySet())     // purchased bags, newest first; without a vote they wait for one
+    var showPurchased by mutableStateOf(false)               // which tab of the Wish list is open
     var picks by mutableStateOf<List<Pick>>(emptyList())     // stay while you vote, until a shuffle or a new visit
     var forYou by mutableStateOf(false)
     private var shuffleSeed = ""
@@ -287,7 +288,7 @@ class AppState(app: Application) : AndroidViewModel(app) {
             }
             "tried" -> if (mine(op)) {        // a tried bag leaves the Wish list
                 val id = op.getString("id")
-                tried = if (op.getBoolean("tried")) tried + id else tried - id
+                tried = if (op.getBoolean("tried")) setOf(id) + (tried - id) else tried - id
                 if (op.getBoolean("tried")) { ranking = ranking - id; syncedRanking = syncedRanking - id }
             }
             "roasters" -> roasters = op.getJSONArray("names").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() }

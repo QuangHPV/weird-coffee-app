@@ -193,15 +193,15 @@ fun BeanCard(
                         Modifier.onGloballyPositioned { heartAt = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) },
                         tint = if (saved) p.no else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp, glyphScale = pop.value,
                     )
-                    IconBtn(if (tried) Icons.BagFilled else Icons.Bag, if (tried) "Not tried after all: ${bean.title}" else "I have tried this bag: ${bean.title}", onTried,
+                    IconBtn(if (tried) Icons.BagFilled else Icons.Bag, if (tried) "Not purchased after all: ${bean.title}" else "Mark as purchased: ${bean.title}", onTried,
                         tint = if (tried) p.yes else p.muted, enabled = enabled, size = 38.dp, iconSize = 19.dp)
                 }
                 val l = bean.label
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Txt(if (l?.origins.isNullOrEmpty()) "Origin not stated" else l!!.origins.joinToString(" + "), size = 13f, color = p.muted)
-                    l?.process?.forEach { Tag(it) }
+                Txt(if (l?.origins.isNullOrEmpty()) "Origin not stated" else l!!.origins.joinToString(" + "), size = 13f)
+                if (l != null && l.notes.isNotEmpty()) Txt(l.notes.joinToString(", "), size = 14f, italic = true)
+                if (l != null && l.process.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    l.process.forEach { Tag(it) }
                 }
-                if (l != null && l.notes.isNotEmpty()) Txt(l.notes.joinToString(", "), size = 13f, italic = true, color = p.muted, maxLines = 2)
                 Row(verticalAlignment = Alignment.Bottom) {
                     Column(Modifier.weight(1f)) {
                         Txt(if (bean.price == null) "Price unavailable" else "$%.2f".format(bean.price), size = 19f, weight = 700)
@@ -279,7 +279,7 @@ private fun WhyPicked(pick: Pick) {
 @Composable
 fun Tag(text: String) {
     val p = LocalPalette.current
-    Txt(text, size = 12f, color = p.muted, modifier = Modifier.border(1.dp, p.line, RoundedCornerShape(2.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+    Txt(text, size = 12f, modifier = Modifier.border(1.dp, p.line, RoundedCornerShape(2.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
 }
 
 @Composable

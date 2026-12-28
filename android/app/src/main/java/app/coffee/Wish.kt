@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -40,6 +41,34 @@ import androidx.compose.ui.zIndex
 
 @Composable
 fun WishScreen(vm: AppState) {
+    Column {
+        Row(Modifier.padding(16.dp, 8.dp, 16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Wish list", if (vm.showPurchased) "" else "on", { vm.showPurchased = false })
+            Chip("Purchased", if (vm.showPurchased) "on" else "", { vm.showPurchased = true })
+        }
+        if (vm.showPurchased) PurchasedList(vm) else SavedList(vm)
+    }
+}
+
+/** Purchased bags, the last one marked first. */
+@Composable
+private fun PurchasedList(vm: AppState) {
+    val byId = vm.beans.associateBy { it.id }
+    val stale = vm.sources.filter { !it.upToDate }.associateBy { it.roaster }
+    val shown = vm.tried.mapNotNull { byId[it] }
+    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        items(shown, key = { it.id }) { bean ->
+            BeanCard(
+                bean, bean.id in vm.ranking, vm.votes[bean.id] ?: 0, true, stale[bean.roaster], true,
+                { vm.toggleWish(bean) }, { vm.vote(bean, it) }, { vm.toggleTried(bean) },
+            )
+        }
+        if (shown.isEmpty()) item { Heading("No purchased bags yet", Modifier.padding(vertical = 28.dp), size = 20f) }
+    }
+}
+
+@Composable
+private fun SavedList(vm: AppState) {
     val p = LocalPalette.current
     val byId = vm.beans.associateBy { it.id }
     val stale = vm.sources.filter { !it.upToDate }.associateBy { it.roaster }

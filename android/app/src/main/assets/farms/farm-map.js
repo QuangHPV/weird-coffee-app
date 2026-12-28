@@ -33,7 +33,7 @@ const DESIGNS = [["side", "Side panel", frameIcon('<path d="M14 4v16"/>')],
 const LOOKS = [["plain", "Plain"], ["nature", "Nature"], ["paper", "Paper"], ["night", "Night"]];
 const thumb = look => `<svg class="farm-thumb" data-look="${look}" viewBox="0 0 60 60" aria-hidden="true"><path d="M0 0H60V60H0Z" fill="var(--sea)"/>
   <path d="M10 0C16 8 8 14 14 22S30 30 28 40S34 54 30 60H60V0Z" fill="var(--land)" stroke="var(--coast)"/><path d="M28 14C36 8 50 12 52 22S46 40 38 36S20 22 28 14Z" fill="var(--origin)" stroke="var(--coast)"/><circle cx="40" cy="24" r="4.5" fill="var(--dot)"/></svg>`;
-const WORLD_ICON = '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>';
+const WORLD_ICON = '<circle cx="10.5" cy="10.5" r="8"/><path d="M16.2 16.2 21.5 21.5M2.5 10.5h16M10.5 2.5c3.6 4 3.6 12 0 16M10.5 2.5c-3.6 4-3.6 12 0 16"/>';   // zoom out, with the globe in the lens
 const toolIcon = icon => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
 const WORLD_VIEW = { x: -112, w: 270, y: null };  // y: set so the coffee belt sits in the middle
 const COARSE = matchMedia("(pointer: coarse)").matches;  // a touch screen
