@@ -538,11 +538,11 @@ function refit() {
   glide(shown());
 }
 
-function glide(to, done) {
+function glide(to, done, slower = 1) {
   const box = svg.getBoundingClientRect(), aspect = box.width / box.height;
   const from = { ...view };
   // Longer for a bigger change of scale: about 1.2 s nearby, up to 2.4 s from the whole world.
-  const time = Math.min(2400, 1200 + 350 * Math.abs(Math.log2(to.w / from.w)));
+  const time = slower * Math.min(2400, 1200 + 350 * Math.abs(Math.log2(to.w / from.w)));
   let start = null;
   const step = now => {
     start ??= now;
@@ -817,7 +817,8 @@ function linksOf(kind, id) {
 }
 
 let route = null;   // { kind, id, links, nodes, arrows, unit, landed }: what is traced now
-const FLIGHT = 1100, HEAD = 15;   // ms for one arrow; px left free for the pin at its end
+const RECOIL = 280, FLIGHT = 1500, HEAD = 15;   // ms a pin draws back before it shoots; ms for one arrow; px left free for the pin at its end
+const STREAK = 0.22;                            // how much of the way the bright streak behind a flying arrow covers
 const traceButton = (kind, id, label) => linksOf(kind, id).length
   ? `<button type="button" class="farm-trace" data-trace="${escapeHtml(kind)}" data-id="${escapeHtml(id)}" aria-pressed="${route?.kind === kind && route.id === id}"${label ? "" : ' title="Trace" aria-label="Trace this coffee"'}>${toolIcon(TRACE_ICON)}${label ? "Trace" : ""}</button>` : "";
 
@@ -885,6 +886,7 @@ function layRoute(unit) {
     arrow.wait = i * Math.min(70, 900 / route.arrows.length);   // they take off one after another
     const g = make("g", { class: "route" + (arrow.from.kind === "country" ? " loose" : ""), style: "display: none" }, layers.routes);
     arrow.parts = [make("path", { class: "route-rim" }, g), make("path", { class: "route-line" }, g)];
+    arrow.streak = make("path", { class: "route-streak" }, g);
     arrow.head = make("path", { class: "route-head", d: "M-11 -6.5L3 0L-11 6.5L-7.5 0Z" }, g);
   });
   route.nodes.forEach((node, i) => {
@@ -925,8 +927,7 @@ function showRoute(kind, id) {
   stage.classList.add("tracing");
   renderPanel();
   shown = fitRoute;
-  if (STILL.matches) { view = fitRoute(); landRoute(); draw(); return; }
-  glide(shown());
+  glide(shown(), null, 1.5);   // also with Reduce Motion on: the flight is what was asked for
 }
 
 function clearRoute() {
@@ -945,6 +946,18 @@ function landRoute() {
   route.landed = true;
 }
 
+// The pin draws back, then kicks as its arrow leaves.
+function recoil(node) {
+  node.el.querySelector(".body").animate({ scale: [1, 0.72, 1.35, 1], offset: [0, 0.55, 0.75, 1], easing: "ease-out" }, RECOIL * 1.8);
+}
+
+// An arrow hits its pin: the pin bounces and a ring spreads from it.
+function strike(node) {
+  node.el.querySelector(".body").animate({ scale: [1, 1.4, 0.92, 1], easing: "ease-out" }, 420);
+  const ring = make("circle", { r: 9, class: "route-ring" }, node.el);
+  ring.animate({ scale: [1, 3.2], opacity: [0.9, 0] }, { duration: 750, easing: "ease-out" }).onfinish = () => ring.remove();
+}
+
 // Moves the arrows on by one frame; true while any is in the air. An arrow takes off once its start is in sight, and its
 // head waits at the edge of the screen while the map is still zooming out, so the whole of it is always in view.
 function flyRoute(now) {
@@ -958,14 +971,16 @@ function flyRoute(now) {
     if (arrow.t === 1) continue;
     if (arrow.start === null) {
       if ([...arrow.before].some(a => a.t < 1) || !seen(arrow.from)) continue;
-      arrow.start = now + arrow.wait;
+      arrow.start = now + arrow.wait + RECOIL;
     }
-    const p = clamp((now - arrow.start) / FLIGHT, 0, 1), eased = p * p * (3 - 2 * p);
+    if (!arrow.drawn && now >= arrow.start - RECOIL) { arrow.drawn = true; recoil(arrow.from); }
+    const p = clamp((now - arrow.start) / FLIGHT, 0, 1), eased = 1 - (1 - p) ** 2.6;   // leaves fast, arrives gently
     while (arrow.t < eased) {
       const next = Math.min(eased, arrow.t + 0.005);
       if (!seen(along(arrow.curve, next))) break;
       arrow.t = next;
     }
+    if (arrow.t === 1) strike(arrow.to);
   }
   route.landed = route.arrows.every(a => a.t === 1);
   return !route.landed;
@@ -977,17 +992,19 @@ function drawRoute(unit, label) {
     layRoute(unit);
     for (const arrow of route.arrows) arrow.t = 1;
   }
-  for (const { curve, t, parts, head } of route.arrows) {
+  for (const { curve, t, parts, head, streak } of route.arrows) {
     const length = Math.hypot(curve.b.x - curve.a.x, curve.b.y - curve.a.y);
     const end = t * Math.max(0.3, 1 - HEAD * unit / length), tip = along(curve, end), bend = mix(curve.a, curve.c, end), back = mix(curve.c, curve.b, end);
     for (const part of parts) part.setAttribute("d", `M${curve.a.x} ${curve.a.y}Q${bend.x} ${bend.y} ${tip.x} ${tip.y}`);
-    head.setAttribute("transform", `translate(${tip.x} ${tip.y}) scale(${unit}) rotate(${Math.atan2(back.y - bend.y, back.x - bend.x) * 180 / Math.PI})`);
+    head.setAttribute("transform", `translate(${tip.x} ${tip.y}) scale(${unit * (1 + 0.7 * (1 - t))}) rotate(${Math.atan2(back.y - bend.y, back.x - bend.x) * 180 / Math.PI})`);
+    const tail = Math.max(0, end - STREAK), from = along(curve, tail), turn = mix(mix(curve.a, curve.c, tail), mix(curve.c, curve.b, tail), end);
+    streak.setAttribute("d", t < 1 ? `M${from.x} ${from.y}Q${turn.x} ${turn.y} ${tip.x} ${tip.y}` : "");
     head.parentNode.style.display = t > 0 ? "" : "none";
   }
   const asked = route.kind === "coffee" ? null : route.id, area = clearing();
   const main = node => node.items.some(item => item.key === asked);
   for (const node of [...route.nodes].sort((a, b) => main(b) - main(a) || (b.kind === "shops") - (a.kind === "shops"))) {
-    const up = main(node) || route.arrows.some(a => (a.from === node && a.t > 0) || (a.to === node && a.t === 1));
+    const up = main(node) || route.arrows.some(a => (a.from === node && (a.drawn || a.t > 0)) || (a.to === node && a.t === 1));
     node.el.style.display = up ? "" : "none";
     node.el.setAttribute("transform", `translate(${node.x} ${node.y}) scale(${unit})`);
     if (!up) continue;

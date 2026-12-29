@@ -1,7 +1,7 @@
   .farm-stage, .farm-thumb { --sea: var(--bg); --land: var(--app-line); --origin: #cdb59f; --hi: #0b6b73; --halo: #fffdf8; --coast: var(--app-panel); --ink: var(--app-text); --dot: var(--app-accent); }
   .farm-stage { position: relative; height: calc(100vh - 62px); overflow: hidden; background: var(--sea); }
   .farm-stage[data-look="nature"], .farm-thumb[data-look="nature"] { --sea: #a9d3e6; --land: #eef0e3; --origin: #a9cd8d; --hi: #1c5f8a; --halo: #ffffff; --coast: #8fb4c4; --ink: #22332b; --dot: #b5452c; --panel: #ffffff; --text: #22332b; --muted: #4a5c53; --line: #cfdcd2; --accent: #2f6d4a; }
-  .farm-stage[data-look="paper"], .farm-thumb[data-look="paper"] { --sea: #cfdcda; --land: #ece5d3; --origin: #d9bf8c; --hi: #6b1f55; --halo: #f6f0e0; --coast: #8d7f66; --ink: #3a2c1e; --dot: #9a3b22; --panel: #f6f0e0; --text: #3a2c1e; --muted: #6b5a45; --line: #c9bb9c; --accent: #9a3b22; }
+  .farm-stage[data-look="paper"], .farm-thumb[data-look="paper"] { --sea: #cfdcda; --land: #ece5d3; --origin: #d9bf8c; --hi: #17486b; --halo: #f6f0e0; --coast: #8d7f66; --ink: #3a2c1e; --dot: #9a3b22; --panel: #f6f0e0; --text: #3a2c1e; --muted: #6b5a45; --line: #c9bb9c; --accent: #9a3b22; }
   .farm-stage[data-look="night"], .farm-thumb[data-look="night"] { --sea: #14181c; --land: #242a30; --origin: #3d4a44; --hi: #5fe0cf; --halo: #14181c; --coast: #14181c; --ink: #f0ece6; --dot: #f2b45a; --panel: #1b2025; --text: #f0ece6; --muted: #b3bbc0; --line: #3a434a; --accent: #f2b45a; }
   .farm-stage[data-look="paper"] .farm-panel { font-family: Georgia, serif; }
   .farm-menu.farm-look { position: absolute; left: 12px; bottom: 12px; }
@@ -73,6 +73,8 @@
   .farm-map .route path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
   .farm-map .route .route-rim { stroke: var(--halo); stroke-width: 5.5px; opacity: .85; }
   .farm-map .route .route-line { stroke: var(--hi); stroke-width: 2.6px; }
+  .farm-map .route .route-streak { stroke: var(--hi); stroke-width: 8px; opacity: .4; }
+  .farm-map .route-ring { fill: none; stroke: var(--hi); stroke-width: 2.5px; pointer-events: none; }
   .farm-map .route.loose .route-line { stroke-dasharray: 2 7; }
   .farm-map .route .route-head { fill: var(--hi); stroke: var(--halo); stroke-width: 1.2px; }
   .farm-map .route-dot { fill: var(--hi); stroke: var(--halo); stroke-width: 2px; }
