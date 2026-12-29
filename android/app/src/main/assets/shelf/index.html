@@ -17,10 +17,11 @@
 <script>
   if (location.search === "?dark") document.documentElement.dataset.theme = "dark";
   const shelf = createShelf(document.getElementById("shelf"), FLAVOURS, {
-    open: id => app.open(id), shuffle: () => app.shuffle(), lift: () => app.lift(),
+    entry: id => JSON.parse(app.entry(id)), act: (id, act) => app.act(id, act), opened: open => app.opened(open), shuffle: () => app.shuffle(), lift: () => app.lift(),
     drop: (id, from, to, ids) => app.drop(id, to, JSON.stringify(ids)),
   });
   window.refresh = () => shelf.update(JSON.parse(app.shelves()));   // the app calls this when something changed
+  window.closePage = () => shelf.close();
   refresh();
 </script>
 </body>

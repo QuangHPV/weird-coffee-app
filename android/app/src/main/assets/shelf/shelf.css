@@ -1,19 +1,25 @@
 /* The animated shelf (shelf.js), on the Mac page and in the phone app. */
-.cabinet { --plank: #b98250; --plank-edge: #8f5f36; --wall: #ecdcc4; --grain: #e2cfb3; --frame: #7a4d2b; --edge: #33201a;
-  position: relative; border: 9px solid var(--frame); border-radius: 10px; background: var(--wall); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-:root[data-theme="dark"] .cabinet { --plank: #7d5636; --plank-edge: #5a3b23; --wall: #4d3c30; --grain: #57453a; --frame: #4a2f1c; --edge: #120b08; }
-.shelf-wall { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(90deg, transparent 0 58px, var(--grain) 58px 60px); }
-.shelf-sign { position: absolute; left: 16px; top: 12px; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 13px; border: 2px solid var(--edge); border-radius: 5px; background: #fff6e3; color: #33201a; font-size: 16px; font-weight: 700; transform-origin: 50% -14px; }
+.cabinet { --plank: #b98250; --plank-edge: #8f5f36; --sky: #bfe6f2; --far: #cfe9b4; --hedge: #8cc26a; --hedge-dark: #6fa94f; --bar: #ffffffb0; --frame: #4d7a45; --edge: #33201a;
+  position: relative; border: 9px solid var(--frame); border-radius: 14px; background: var(--hedge-dark); overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+:root[data-theme="dark"] .cabinet { --plank: #7d5636; --plank-edge: #5a3b23; --sky: #33406e; --far: #3f5a6b; --hedge: #35604a; --hedge-dark: #284b3a; --bar: #ffffff30; --frame: #26402a; }
+/* A greenhouse: sky and hedge behind the panes. */
+.shelf-wall { position: absolute; left: 0; right: 0; background:
+  repeating-linear-gradient(90deg, transparent 0 146px, var(--bar) 146px 150px),
+  radial-gradient(circle at 50% 100%, var(--hedge) 0 60px, transparent 61px) 0 100% / 96px 86px repeat-x,
+  radial-gradient(circle at 50% 100%, var(--hedge-dark) 0 64px, transparent 65px) 48px 100% / 110px 112px repeat-x,
+  linear-gradient(var(--sky), var(--far)); }
+.shelf-wall::after { content: ""; position: absolute; inset: 0 0 auto; height: 5px; background: var(--bar); }
+.shelf-sign { position: absolute; left: 16px; top: 12px; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 13px; border: 2px solid var(--edge); border-radius: 7px; background: linear-gradient(#c99360, #ab733f); color: #fff8e8; font-size: 17px; font-weight: 800; text-shadow: 0 1.5px 0 #33201a; box-shadow: 0 3px 0 #33201a55; }
 .shelf-sign b { font-variant-numeric: tabular-nums; }
 .shelf-shuffle { position: absolute; right: 16px; top: 12px; display: grid; place-items: center; width: 38px; height: 38px; padding: 7px; border: 2px solid var(--edge); border-radius: 5px; background: #fff6e3; color: #33201a; cursor: pointer; }
 .shelf-shuffle:active { transform: translateY(2px); }
 .shelf-shuffle svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.shelf-empty { position: absolute; left: 18px; color: var(--text); font-size: 14px; font-weight: 600; }
+.shelf-empty { position: absolute; left: 16px; padding: 5px 10px; border-radius: 5px; background: #fff6e3; color: #33201a; font-size: 14px; font-weight: 600; }
 .shelf-plank { position: absolute; left: 0; right: 0; height: 22px; border-block: 2px solid var(--edge); background: linear-gradient(var(--plank) 0 38%, var(--plank-edge) 38%); box-shadow: 0 9px 10px -3px #0000003d; }
 .shelf-tag { position: absolute; top: 2px; translate: -50% 0; min-width: 22px; padding: 0 6px; border: 1.5px solid var(--edge); border-radius: 3px; background: #fff6e3; color: #33201a; font-size: 11.5px; font-weight: 700; line-height: 15px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .shelf-tag.up { background: #d9480f; color: #fff; }
 .shelf-tag.down { background: #4c5fd5; color: #fff; }
-.shelf-section.over .shelf-sign { background: #ffd977; }
+.shelf-section.over .shelf-sign { background: linear-gradient(#8fcf5f, #5f9e3f); }
 
 .shelf-bag { position: absolute; z-index: 1; left: 0; top: 0; padding: 0; border: 0; background: none; color: #33201a; font: inherit; cursor: grab; transition: translate .34s cubic-bezier(.3, 1.3, .5, 1); -webkit-tap-highlight-color: transparent; }
 .shelf-bag:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
@@ -24,10 +30,51 @@
 @media (hover: hover) { .shelf-bag:not(.held):hover .bag-body { transform: translateY(-7px) rotate(-2.5deg); } }
 .held .bag-body { transition: none; filter: drop-shadow(0 14px 9px #00000052); }
 .bag-body > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.bag-label { position: absolute; left: 11%; right: 11%; top: 38%; bottom: 8%; display: flex; flex-direction: column; gap: 2px; padding: 4px 4px 0; overflow: hidden; border: 1.5px solid #33201a; border-radius: 3px; background: #fff6e3; text-align: center; font-size: 9.5px; line-height: 1.15; }
+.bag-label { position: absolute; left: 17%; right: 17%; top: 56%; bottom: 4%; display: flex; flex-direction: column; gap: 2px; padding: 3px 3px 0; overflow: hidden; border: 1.5px solid #33201a; border-radius: 3px; background: #fff6e3; text-align: center; font-size: 9.5px; line-height: 1.15; }
 .bag-roaster { flex: none; overflow: hidden; font-size: 7.5px; font-weight: 700; letter-spacing: .03em; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
-.bag-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 4; font-weight: 650; overflow-wrap: anywhere; hyphens: auto; }
-.bag-out { position: absolute; left: -4%; right: -4%; top: 3%; padding: 2px 0; border: 1.5px solid #33201a; background: #c23b32; color: #fff; font-size: 10px; font-weight: 700; text-align: center; transform: rotate(-6deg); }
+.bag-title { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; font-weight: 650; overflow-wrap: anywhere; hyphens: auto; }
+.bag-out { position: absolute; left: -4%; right: -4%; top: 0; padding: 2px 0; border: 1.5px solid #33201a; background: #c23b32; color: #fff; font-size: 10px; font-weight: 700; text-align: center; transform: rotate(-6deg); }
 .bag-ask { position: absolute; z-index: 1; left: 50%; bottom: calc(100% - 4px); translate: -50% 0; padding: 2px 7px; border: 1.5px solid #33201a; border-radius: 9px; background: #fff; font-size: 10.5px; font-weight: 700; white-space: nowrap; animation: shelf-bob 1.6s ease-in-out infinite alternate; }
 @keyframes shelf-bob { to { transform: translateY(-4px); } }
 .shelf-crumb { position: absolute; z-index: 6; width: 8px; height: 6px; border: 1px solid #33201a; border-radius: 50%; background: #7a4a2a; pointer-events: none; }
+
+.plant, .plant-grow { transform-origin: 50px 84px; }
+.plant { animation: plant-sway 1.3s ease-in-out infinite alternate; }
+@keyframes plant-sway { from { transform: rotate(-3deg) scale(1.02, .98); } to { transform: rotate(3deg) scale(.98, 1.02); } }
+.plant-eyes { transform-origin: 50px 38px; animation: plant-blink 4.2s infinite; animation-delay: inherit; }
+@keyframes plant-blink { 0%, 94%, 100% { transform: none; } 97% { transform: scaleY(.1); } }
+.plant-z { animation: plant-z 2.4s ease-in-out infinite; }
+@keyframes plant-z { from { opacity: 0; transform: translate(-4px, 6px); } 40% { opacity: 1; } to { opacity: 0; transform: translate(6px, -8px); } }
+
+/* The almanac page of one coffee. */
+.almanac { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 14px; background: #1c120c99; }
+.almanac[hidden] { display: none; }
+.almanac-page { position: relative; box-sizing: border-box; width: min(400px, 100%); max-height: 100%; overflow-y: auto; padding: 16px; border: 7px solid #7a4d2b; border-radius: 14px; outline: 2px solid #33201a; background: #f4e3bd; color: #33201a; font-size: 14.5px; line-height: 1.4; animation: almanac-in .32s cubic-bezier(.3, 1.4, .5, 1); }
+.almanac-page.same { animation: none; }
+@keyframes almanac-in { from { opacity: 0; transform: translateY(50px) scale(.8) rotate(-3deg); } }
+.almanac-scene { position: relative; height: 210px; border: 3px solid #33201a; border-radius: 8px; background: radial-gradient(ellipse 75% 34% at 50% 100%, #79b851 0 98%, transparent), linear-gradient(#a9dcf0, #dff1c9); }
+.almanac-scene[data-stage="bloom"] { background: radial-gradient(ellipse 75% 34% at 50% 100%, #79b851 0 98%, transparent), linear-gradient(#ffdf9e, #fff3cf); }
+.almanac-scene svg { position: absolute; inset: 8px 0 4px; width: 100%; height: calc(100% - 12px); overflow: visible; }
+.almanac-scene .bag-out { left: -8px; right: auto; top: 14px; padding: 3px 16px; font-size: 13px; }
+.almanac h2 { margin: 12px 0 10px; font-size: 21px; line-height: 1.2; text-align: center; }
+.almanac h2 small { display: block; margin-bottom: 2px; color: #8a3d1c; font-size: 13px; }
+.almanac dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; padding: 10px 12px; border: 2px solid #c9a566; border-radius: 7px; background: #fbf0d3; }
+.almanac dt { color: #8a3d1c; font-weight: 700; }
+.almanac dd { margin: 0; font-weight: 600; }
+.almanac p { margin: 11px 0 0; font-style: italic; }
+.almanac-page > b { display: block; margin-top: 11px; text-align: center; font-size: 16px; }
+.almanac ul { display: flex; flex-wrap: wrap; gap: 5px; margin: 11px 0 0; padding: 0; list-style: none; }
+.almanac li { padding: 2px 9px; border-radius: 11px; background: #33201a; color: #fff; font-size: 12px; font-weight: 700; }
+.almanac li.up { background: #b83c06; }
+.almanac li.down { background: #4c5fd5; }
+.almanac-buttons { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.almanac button { display: grid; place-items: center; min-width: 44px; height: 44px; padding: 9px; border: 2px solid #33201a; border-radius: 8px; background: #fff6e3; color: #33201a; font: inherit; font-weight: 700; box-shadow: 0 3px 0 #33201a; cursor: pointer; }
+.almanac button:active { transform: translateY(3px); box-shadow: none; }
+.almanac .shop { flex: 1; padding: 0 12px; background: #5f9e3f; color: #fff; text-shadow: 0 1px 0 #33201a; }
+.almanac button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.almanac [aria-pressed="true"] svg { fill: currentColor; }
+.almanac .heart[aria-pressed="true"] { color: #c23b32; }
+.almanac .bag[aria-pressed="true"] { color: #2f7d4f; }
+.almanac .up[aria-pressed="true"] { color: #d9480f; }
+.almanac .down[aria-pressed="true"] { color: #4c5fd5; }
+.almanac .almanac-close { position: absolute; z-index: 1; right: 24px; top: 24px; min-width: 38px; height: 38px; padding: 6px; }

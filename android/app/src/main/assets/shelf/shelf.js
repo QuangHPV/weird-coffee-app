@@ -1,9 +1,12 @@
-// The animated shelf: For you, Wish list and Purchased as coffee bags on wooden shelves. An experiment, off unless
+// The animated shelf: a greenhouse where For you is seed packets, the Wish list potted coffee plants and Purchased
+// plants in bloom, and a tapped one opens its page in the almanac. In the code each is a "bag". An experiment, off unless
 // turned on in Settings. The Mac page and the phone app (in a WebView) both use this file.
 //
 // createShelf(root, flavours, on) draws into `root`; `update(shelves)` shows
 //   [{ key, name, empty, bags: [{ id, title, roaster, flavour, tag, tone, out, ask }] }]
-// `on` is told about: open(id), drop(id, from, to, ids of the shelf it is now on), shuffle() and lift() (optional).
+// `on` is told about: drop(id, from, to, ids of the shelf it is now on), shuffle(), act(id, a button of the almanac page:
+// heart, bag, up, down, map or shop), and if it wants, lift() and opened(whether a page is open). on.entry(id) gives
+// the page: { title, roaster, flavour, where, process, roast, price, notes, out, hearted, purchased, vote, onMap, why: [{ text, tone }] }.
 // It moves even with Reduce Motion on: whoever turned the setting on asked for it.
 window.createShelf = (root, flavours, on) => {
   const HEAD = 56, PLANK = 22;                               // px: the sign above a group's first shelf; a plank's height
@@ -25,22 +28,103 @@ window.createShelf = (root, flavours, on) => {
   function measure() {
     const width = root.clientWidth, small = width < 560;
     const cols = Math.max(3, Math.floor((width - 16) / (small ? 98 : 112)));
-    const cell = (width - 16) / cols, w = Math.min(small ? 90 : 96, cell - 8), h = w * 1.3;
+    const cell = (width - 16) / cols, w = Math.min(small ? 90 : 96, cell - 8), h = w * 1.4;
     return { width, cols, cell, w, h, row: h + 30 + PLANK };
   }
 
-  // A bag seen from the front, cartoon outlines like the map's pins. A purchased one is open, with beans at the top.
-  function art(bag, open) {
-    const f = flavours.find(f => f.key === bag.flavour), color = f?.color || "#8a7565";
-    const top = open
-      ? `<path d="M12 22Q50 8 88 22L86 32Q50 42 14 32Z" fill="#4a2b1a"/><g fill="#8a5a34" stroke-width="2"><ellipse cx="32" cy="22" rx="8" ry="6"/><ellipse cx="50" cy="19" rx="8" ry="6"/><ellipse cx="68" cy="22" rx="8" ry="6"/></g><path d="M12 22Q50 40 88 22L87 34Q50 50 13 34Z" fill="${color}"/>`
-      : `<path d="M13 6H87V24H13Z" fill="${color}"/><path d="M13 6H87V24H13Z" fill="#00000030" stroke="none"/><path d="M9 17H91" stroke-width="5"/>`;
-    return `<svg viewBox="0 0 100 130" stroke="#33201a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-      <path d="M13 23H87L93 120Q50 132 7 120Z" fill="${color}"/><path d="M17 27L12 117" stroke="#ffffff70" stroke-width="4"/>${top}
-      ${f ? `<g transform="translate(40 ${open ? 27 : 26}) scale(.86)" fill="none" stroke="#fff" stroke-width="2.4">${f.icon}</g>` : ""}</svg>
-      <span class="bag-label"><span class="bag-roaster">${clean(bag.roaster)}</span><span class="bag-title">${clean(bag.title)}</span></span>
-      ${bag.out ? '<span class="bag-out">Sold out</span>' : ""}${bag.ask ? '<span class="bag-ask">How was it?</span>' : ""}`;
+  // ---- the drawings: one little character per flavour, on a coffee plant ----
+
+  const INK = "#33201a";
+  const ring = (n, r, draw) => Array.from({ length: n }, (_, i) => { const t = i / n * 2 * Math.PI; return draw(50 + r * Math.sin(t), 40 - r * Math.cos(t), t * 180 / Math.PI); }).join("");
+  // What makes each flavour's head its own: [behind the head, on the head].
+  const HEADS = {
+    berry: c => [ring(9, 17, (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="${c}"/>`), '<path d="M40 21Q50 10 60 21L50 26Z" fill="#5f9e3f"/>'],
+    dried_fruit: () => ["", '<path d="M34 28Q40 24 44 28M57 25Q63 27 65 32M33 50Q37 55 42 56M60 56Q65 54 67 49" fill="none"/>'],
+    other_fruit: () => ["", '<path d="M50 19Q45 24 48 30" fill="none"/><path d="M50 19Q58 7 69 13Q63 23 50 19Z" fill="#5f9e3f"/>'],
+    citrus: c => [`<circle cx="50" cy="40" r="25" fill="${c}"/>`, `<circle cx="50" cy="40" r="19.500" fill="#f2f0a8" stroke="none"/>${ring(8, 13, (x, y) => `<path d="M50 40L${x} ${y}" stroke="#d5d86a" stroke-width="2"/>`)}`],
+    fermented: c => [[[30, 30], [70, 30], [33, 52], [67, 52], [50, 61], [50, 18]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="11" fill="${c}"/>`).join(""), ""],
+    roasted: () => ["", '<path d="M50 20Q43 26 50 31" fill="none"/><path d="M36 14q-4-4 0-8M50 12q-4-4 0-8M64 14q-4-4 0-8" fill="none" stroke="#a8968a"/>'],
+    spice: c => [`<path d="M28 34Q24 16 36 20Q40 4 50 14Q62 2 64 20Q77 16 72 34Z" fill="${c}"/>`, ""],
+    nutty_cocoa: () => ["", '<path d="M27 34Q28 15 50 14Q72 15 73 34Q50 26 27 34Z" fill="#b98250"/><path d="M50 14V7M38 19l5 9M62 19l-5 9" fill="none"/>'],
+    sweet: c => [`<path d="M32 40L12 27Q17 40 12 53ZM68 40L88 27Q83 40 88 53Z" fill="${c}"/>`, '<path d="M37 24Q32 30 31 37M46 20Q40 22 38 27" fill="none" stroke="#fff" stroke-width="4"/>'],
+    floral: c => [ring(8, 19, (x, y, t) => `<ellipse cx="${x}" cy="${y}" rx="8" ry="11" transform="rotate(${t} ${x} ${y})" fill="${c}"/>`), '<circle cx="50" cy="40" r="17" fill="#ffe08a"/>'],
+  };
+  const LEAF = (x, y, turn, size = 1) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})"><path d="M0 0Q8 -13 27 -8Q21 7 0 0Z" fill="#4f9a45"/><path d="M3 -1Q12 -5 20 -6" fill="none" stroke="#2f6b2e" stroke-width="1.8"/></g>`;
+  const FLOWER = (x, y) => `<g transform="translate(${x} ${y})" stroke-width="1.5">${[0, 72, 144, 216, 288].map(t => `<ellipse cx="0" cy="-5" rx="3" ry="5" transform="rotate(${t})" fill="#fff"/>`).join("")}<circle r="2.500" fill="#f5c542"/></g>`;
+
+  function face(mood) {
+    if (mood === "asleep") return '<path d="M38 41q4 4 8 0M54 41q4 4 8 0M47 50h6" fill="none"/><text x="70" y="22" font-size="13" font-weight="700" fill="#33201a" stroke="none" class="plant-z">z</text>';
+    const mouth = { happy: '<path d="M42 47Q50 58 58 47Z" fill="#8c2f2f"/>', sad: '<path d="M43 53Q50 46 57 53" fill="none"/>', curious: '<ellipse cx="50" cy="51" rx="3.500" ry="4" fill="#8c2f2f"/>', calm: '<path d="M43 48Q50 54 57 48" fill="none"/>' }[mood];
+    return `<g class="plant-eyes"><ellipse cx="42" cy="38" rx="5.500" ry="7" fill="#fff" stroke-width="2"/><ellipse cx="58" cy="38" rx="5.500" ry="7" fill="#fff" stroke-width="2"/><circle cx="43.500" cy="39" r="2.800" fill="${INK}" stroke="none"/><circle cx="56.500" cy="39" r="2.800" fill="${INK}" stroke="none"/></g>${mouth}`;
   }
+
+  // stage: "seed" (For you), "plant" (Wish list), "bloom" (Purchased).
+  function plant(flavour, stage, mood, id) {
+    const color = flavours.find(f => f.key === flavour)?.color || "#9b7350", [behind, front] = HEADS[flavour]?.(color) || ["", '<path d="M50 20Q43 26 50 31" fill="none"/>'];
+    const head = `${behind}<circle cx="50" cy="40" r="21" fill="${color}"/>${front}${face(mood)}`;
+    let beat = 0;
+    for (const c of id) beat = (beat * 31 + c.charCodeAt(0)) % 2600;       // each one sways in its own time
+    const body = stage === "seed" ? `${LEAF(50, 21, -25, .8)}<g transform="translate(100 0) scale(-1 1)">${LEAF(50, 21, -25, .8)}</g><g transform="translate(12 14) scale(.76)">${head}</g>`
+      : `<path d="M50 60Q46 70 50 84" fill="none" stroke="${INK}" stroke-width="9"/><path d="M50 60Q46 70 50 84" fill="none" stroke="#4f9a45" stroke-width="4.500"/>
+        ${LEAF(50, 76, -8)}<g transform="translate(100 0) scale(-1 1)">${LEAF(50, 76, -8)}</g>${stage === "bloom" ? `${LEAF(52, 66, -38, .8)}<g transform="translate(100 0) scale(-1 1)">${LEAF(48, 66, -38, .8)}</g>` : ""}
+        <g transform="${stage === "bloom" ? "translate(-3 -4) scale(1.06)" : "translate(6 8) scale(.88)"}">${head}</g>${stage === "bloom" ? FLOWER(22, 70) + FLOWER(79, 72) + FLOWER(83, 56) : ""}`;
+    return `<g class="plant" style="animation-delay:-${beat}ms"><g class="plant-grow">${body}</g></g>`;
+  }
+  const svg = (box, inside) => `<svg viewBox="${box}" stroke="${INK}" stroke-width="2.500" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${inside}</svg>`;
+
+  const STAGE = { picks: "seed", wish: "plant", tried: "bloom" };
+  const moodOf = (bag, stage) => stage === "bloom" ? (bag.ask ? "curious" : bag.tone === "down" ? "sad" : "happy") : bag.out ? "asleep" : "calm";
+
+  // A seed packet, or a pot with the plant in it.
+  function art(bag, shelf) {
+    const stage = STAGE[shelf], one = plant(bag.flavour, stage, moodOf(bag, stage), bag.id);
+    return (stage === "seed"
+      ? svg("0 0 100 140", `<path d="M7 9l6-5 6 5 6-5 6 5 6-5 6 5 7-5 6 5 6-5 6 5 6-5 6 5 7-5 6 5V136H7Z" fill="#d9b45c"/><rect x="13" y="15" width="74" height="60" rx="3" fill="#a9dcf0"/><path d="M13 62Q32 52 50 61T87 58V75H13Z" fill="#79b851"/>${one}`)
+      : svg("0 0 100 140", `${one}<path d="M9 86H91L84 136Q50 141 16 136Z" fill="#c8693c"/><path d="M5 77H95V89H5Z" fill="#dc7f4d"/><path d="M12 80.500H60" stroke="#ffffff70" stroke-width="2.500"/>`))
+      + `<span class="bag-label"><span class="bag-roaster">${clean(bag.roaster)}</span><span class="bag-title">${clean(bag.title)}</span></span>`
+      + (bag.out ? '<span class="bag-out">Sold out</span>' : "") + (bag.ask ? '<span class="bag-ask">How was it?</span>' : "");
+  }
+
+  // ---- the almanac page of one coffee ----
+
+  const page = document.createElement("div");
+  page.className = "almanac";
+  page.hidden = true;
+  document.body.append(page);
+  let reading = null;        // the id on the open page
+  const ICONS = {
+    heart: '<path d="M20.6 5.7a5.3 5.3 0 0 0-7.500 0L12 6.800l-1.100-1.100a5.3 5.3 0 0 0-7.500 7.500L12 21l8.600-7.800a5.3 5.3 0 0 0 0-7.500Z"/>',
+    bag: '<path d="M5 8h14l1 13H4z"/><path d="M8.500 11V7a3.500 3.500 0 0 1 7 0v4"/>',
+    up: '<path d="M12 3 21 13h-5v8H8v-8H3z"/>', down: '<path d="M12 21 3 11h5V3h8v8h5z"/>',
+    map: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+  };
+  function read(id) {
+    const was = reading, entry = id && on.entry(id);
+    reading = entry ? id : null;
+    page.hidden = !entry;
+    if (!was !== !reading) on.opened?.(!!reading);
+    if (!entry) return;
+    const stage = entry.purchased ? "bloom" : entry.hearted ? "plant" : "seed";
+    const mood = moodOf({ out: entry.out, ask: !entry.vote, tone: entry.vote < 0 ? "down" : "up" }, stage);
+    const button = (act, name, pressed) => `<button type="button" data-act="${act}" class="${act}" ${pressed === undefined ? "" : `aria-pressed="${pressed}"`} title="${name}" aria-label="${name}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[act]}</svg></button>`;
+    const facts = [["Origin", entry.where], ["Flavour", flavours.find(f => f.key === entry.flavour)?.name], ["Process", entry.process], ["Roast", entry.roast], ["Price", entry.price]].filter(([, value]) => value);
+    page.innerHTML = `<div class="almanac-page ${was === id ? "same" : ""}" role="dialog" aria-label="${clean(entry.title)}">
+      <button class="almanac-close" type="button" data-act="close" title="Close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div class="almanac-scene" data-stage="${stage}">${svg("0 0 100 92", `${plant(entry.flavour, stage, mood, id)}${stage === "seed" ? "" : '<path d="M30 84Q50 78 70 84L74 92H26Z" fill="#6b4226"/>'}`)}${entry.out ? '<span class="bag-out">Sold out</span>' : ""}</div>
+      <h2><small>${clean(entry.roaster)}</small>${clean(entry.title)}</h2>
+      <dl>${facts.map(([name, value]) => `<dt>${name}</dt><dd>${clean(value)}</dd>`).join("")}</dl>
+      ${entry.notes ? `<p>Tastes of ${clean(entry.notes)}.</p>` : ""}
+      ${entry.why?.length ? `<ul>${entry.why.map(one => `<li class="${one.tone}">${clean(one.text)}</li>`).join("")}</ul>` : ""}
+      ${entry.purchased && !entry.vote ? "<b>How was it?</b>" : ""}
+      <div class="almanac-buttons">${button("heart", entry.hearted ? "Remove from Wish list" : "Add to Wish list", entry.hearted)}${button("bag", entry.purchased ? "Not purchased after all" : "Mark as purchased", entry.purchased)}${button("up", "Upvote", entry.vote > 0)}${button("down", "Downvote", entry.vote < 0)}${
+        entry.onMap ? button("map", "Show on map") : ""}<button type="button" data-act="shop" class="shop">Shop</button></div></div>`;
+  }
+  page.addEventListener("click", event => {
+    const act = event.target.closest("[data-act]")?.dataset.act;
+    if (event.target === page || act === "close") read(null);
+    else if (act) on.act(reading, act);
+  });
+  window.addEventListener("keydown", event => { if (event.key === "Escape" && reading) read(null); });
 
   // Works out every group's shelves and every bag's place. While a bag is dragged, `shown` has a gap for it.
   function lay(still = false) {
@@ -78,7 +162,7 @@ window.createShelf = (root, flavours, on) => {
           bags.set(key, one);
         }
         Object.assign(one, at, { id: bag.id, shelf: shelf.key, index: i });
-        const inside = art(bag, shelf.key === "tried");
+        const inside = art(bag, shelf.key);
         if (one.html !== inside) { one.html = inside; one.body.innerHTML = inside; }
         one.el.setAttribute("aria-label", `${bag.title}, ${bag.roaster}${bag.out ? ", sold out" : ""}`);
         one.el.style.width = `${size.w}px`;
@@ -113,7 +197,8 @@ window.createShelf = (root, flavours, on) => {
   }
 
   // A dropped bag lands: it squashes, the plank gives, the bags beside it hop and a few beans fly.
-  function land(one, crumbs) {
+  function land(one, crumbs, grown) {
+    if (grown) one.body.querySelector(".plant-grow").animate({ scale: [".2", "1.25", ".92", "1"] }, { duration: 620, easing: "ease-out" });
     one.body.animate({ scale: ["1 1", "1.18 .78", ".93 1.1", "1.03 .97", "1 1"] }, { duration: 460, easing: "ease-out" });
     const row = Math.floor(one.index / size.cols);
     wood.querySelector(`[data-key="${one.shelf}"] [data-row="${row}"]`)?.animate({ translate: ["0 0", "0 5px", "0 -2px", "0 0"] }, 380);
@@ -126,7 +211,7 @@ window.createShelf = (root, flavours, on) => {
       const crumb = document.createElement("i");
       crumb.className = "shelf-crumb";
       crumb.style.left = `${one.x + size.w / 2}px`;
-      crumb.style.top = `${one.y + (crumbs > 8 ? size.h * .15 : size.h - 6)}px`;
+      crumb.style.top = `${one.y + (crumbs > 8 ? size.h * .3 : size.h - 6)}px`;
       root.append(crumb);
       const dx = (Math.random() - .5) * 150, up = 30 + Math.random() * 60, turn = Math.random() * 500;
       crumb.animate([
@@ -227,7 +312,7 @@ window.createShelf = (root, flavours, on) => {
     setTimeout(() => {
       bag.el.classList.remove("falling");
       if (!bags.has(bag.el.dataset.key)) return;
-      if (index === null && !cancel) wiggle(bag); else land(bag, !moved ? 0 : shelf.key === "tried" && from !== "tried" ? 16 : 6);
+      if (index === null && !cancel) wiggle(bag); else land(bag, !moved ? 0 : shelf.key === "tried" ? 16 : 6, moved && shelf.key !== from);
     }, 220);
     if (moved) on.drop(id, from, shelf.key, shelf.bags.map(b => b.id));
   }
@@ -264,7 +349,7 @@ window.createShelf = (root, flavours, on) => {
     const one = bags.get(event.target.closest(".shelf-bag")?.dataset.key);
     if (!one || dragged) return;
     one.body.animate({ translate: ["0 0", "0 -20px", "0 0"], scale: ["1 1", "1.06 1.06", "1 1"] }, { duration: 260, easing: "ease-out" });
-    on.open(one.id);
+    read(one.id);
   });
 
   let width = 0;
@@ -276,9 +361,12 @@ window.createShelf = (root, flavours, on) => {
       if (held) { waiting = next; return; }
       shelves = next;
       lay();
+      if (reading) read(reading);
     },
-    // The next update drops every bag in again.
+    close: () => read(null),
+    // Closes the page; the next update drops every bag in again.
     clear() {
+      read(null);
       if (held) return;
       for (const { el } of bags.values()) el.remove();
       bags.clear();

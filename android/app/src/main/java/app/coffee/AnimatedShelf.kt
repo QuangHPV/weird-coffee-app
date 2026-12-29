@@ -1,6 +1,8 @@
 package app.coffee
 
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
 import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
@@ -8,9 +10,9 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,7 +23,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -47,22 +48,39 @@ private fun shelvesJson(vm: AppState): String {
         }).toString()
 }
 
-/** The Mac page's own animated shelf (assets/shelf), filled with this phone's beans. A tapped bag opens its card. */
+/** One coffee's page in the almanac. */
+private fun entryJson(vm: AppState, id: String): String {
+    val b = vm.beans.firstOrNull { it.id == id } ?: return "null"
+    val l = b.label
+    val why = JSONArray()
+    vm.picks.firstOrNull { it.id == id }?.let { pick ->
+        if (pick.wild) why.put(JSONObject().put("text", "Wild card"))
+        pick.good.forEach { why.put(JSONObject().put("text", it).put("tone", "up")) }
+        pick.bad.forEach { why.put(JSONObject().put("text", it).put("tone", "down")) }
+    }
+    return JSONObject().put("title", b.title).put("roaster", b.roaster).put("flavour", l?.major)
+        .put("where", l?.origins?.joinToString(" + ")).put("process", l?.process?.joinToString(", ")).put("notes", l?.notes?.joinToString(", "))
+        .put("roast", l?.roast?.replaceFirstChar { it.uppercase() })
+        .put("price", b.price?.let { "$%.2f".format(it) + (b.grams?.let { g -> " for %.0fg".format(g) } ?: "") })
+        .put("out", b.soldOut).put("hearted", id in vm.ranking).put("purchased", id in vm.tried).put("vote", vm.votes[id] ?: 0).put("onMap", b.onMap).put("why", why).toString()
+}
+
+/** The Mac page's own animated shelf (assets/shelf), filled with this phone's beans. */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun AnimatedShelf(vm: AppState) {
     val p = LocalPalette.current
     val shelves by rememberUpdatedState(shelvesJson(vm))
     var web by remember { mutableStateOf<WebView?>(null) }
-    var opened by remember { mutableStateOf<String?>(null) }
-    var showing by remember { mutableStateOf(false) }
+    var reading by remember { mutableStateOf(false) }      // an almanac page is open
+    BackHandler(reading) { web?.evaluateJavascript("closePage()", null) }
     LaunchedEffect(Unit) { vm.newPicks() }
     LaunchedEffect(shelves, web) { web?.evaluateJavascript("window.refresh?.()", null) }
     Box(Modifier.fillMaxSize()) {
         key(p.name) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                onRelease = { web = null; it.destroy() },
+                onRelease = { web = null; reading = false; it.destroy() },
                 factory = { context ->
                     WebView(context).apply {
                         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -72,7 +90,21 @@ fun AnimatedShelf(vm: AppState) {
                         // The page calls these on its own thread; the app's state changes on the main one.
                         addJavascriptInterface(object {
                             @JavascriptInterface fun shelves(): String = shelves
-                            @JavascriptInterface fun open(id: String) { view.post { opened = id; showing = true } }
+                            @JavascriptInterface fun entry(id: String): String = entryJson(vm, id)
+                            @JavascriptInterface fun opened(open: Boolean) { view.post { reading = open } }
+                            @JavascriptInterface fun act(id: String, act: String) {
+                                view.post {
+                                    val bean = vm.beans.firstOrNull { it.id == id } ?: return@post
+                                    when (act) {
+                                        "heart" -> vm.toggleWish(bean)
+                                        "bag" -> vm.toggleTried(bean)
+                                        "up" -> vm.vote(bean, 1)
+                                        "down" -> vm.vote(bean, -1)
+                                        "map" -> vm.showOnMap(id)
+                                        "shop" -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(bean.url))) }
+                                    }
+                                }
+                            }
                             @JavascriptInterface fun shuffle() { view.post { vm.shuffle() } }
                             @JavascriptInterface fun lift() { view.post { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS) } }
                             @JavascriptInterface fun drop(id: String, to: String, ids: String) {
@@ -97,16 +129,6 @@ fun AnimatedShelf(vm: AppState) {
                     }
                 },
             )
-        }
-        BottomSheet(showing, { showing = false }) {
-            vm.beans.firstOrNull { it.id == opened }?.let { bean ->
-                val stale = vm.sources.firstOrNull { it.roaster == bean.roaster && !it.upToDate }
-                BeanCard(
-                    bean, bean.id in vm.ranking, vm.votes[bean.id] ?: 0, bean.id in vm.tried, stale, true,
-                    { vm.toggleWish(bean) }, { vm.vote(bean, it) }, { vm.toggleTried(bean) }, Modifier.padding(16.dp),
-                    pick = vm.picks.firstOrNull { it.id == bean.id },
-                )
-            }
         }
     }
 }
