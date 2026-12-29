@@ -36,6 +36,10 @@ class Settings(context: Context) {
     var profile: Int
         get() = prefs.getInt("profile", 0)
         set(value) = prefs.edit().putInt("profile", value).apply()
+    /** The animated shelf, an experiment: off unless turned on in Settings. */
+    var animatedShelf: Boolean
+        get() = prefs.getBoolean("animatedShelf", false)
+        set(value) = prefs.edit().putBoolean("animatedShelf", value).apply()
     var wishLevel: Int
         get() = prefs.getInt("wishLevel", 2)
         set(value) = prefs.edit().putInt("wishLevel", value).apply()

@@ -93,8 +93,8 @@ object Icons {
     // Bottom navigation: a body drawn as a filled shape when selected, and details drawn on top in the paper color.
     val NavBrowse = icon("navBrowse", rect(3, 3, 7, 7), rect(14, 3, 7, 7), rect(3, 14, 7, 7), rect(14, 14, 7, 7), width = 1.8f)
     val NavBrowseFill = icon("navBrowseFill", rect(3, 3, 7, 7), rect(14, 3, 7, 7), rect(3, 14, 7, 7), rect(14, 14, 7, 7), fill = true, width = 1.8f)
-    val NavWish = icon("navWish", "M20.8 8.4c0 4.5-8.8 10.7-8.8 10.7S3.2 12.9 3.2 8.4a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z", width = 1.8f)
-    val NavWishFill = icon("navWishFill", "M20.8 8.4c0 4.5-8.8 10.7-8.8 10.7S3.2 12.9 3.2 8.4a4.5 4.5 0 0 1 8.8-1.2 4.5 4.5 0 0 1 8.8 1.2Z", fill = true, width = 1.8f)
+    val NavShelf = icon("navShelf", "M3 10.5h18M3 20.5h18", "M5.5 10.5V4.5h4v6M13 10.5V3h5v7.500", "M6 20.5v-6h5v6M14.500 20.5v-5h4v5", width = 1.8f)
+    val NavShelfFill = icon("navShelfFill", "M3 10.5h18M3 20.5h18", "M5.5 10.5V4.5h4v6zM13 10.5V3h5v7.500z", "M6 20.5v-6h5v6zM14.500 20.5v-5h4v5z", fill = true, width = 1.8f)
     val NavActivity = icon("navActivity", circle(12, 12, 9), "M12 6.5V12l3.7 2.3", width = 1.8f)
     val NavActivityFill = icon("navActivityFill", circle(12, 12, 9), fill = true, width = 1.8f)
     val NavActivityHands = icon("navActivityHands", "M12 6.5V12l3.7 2.3", width = 1.8f)

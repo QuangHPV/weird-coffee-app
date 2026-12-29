@@ -77,12 +77,12 @@ private class Tab(val title: String, val outline: ImageVector, val fill: ImageVe
 
 private val TABS = listOf(
     Tab("Find your next bag", Icons.NavBrowse, Icons.NavBrowseFill, null, false),
-    Tab("Wish list", Icons.NavWish, Icons.NavWishFill, null, false),
+    Tab("Shelf", Icons.NavShelf, Icons.NavShelfFill, null, false),
     Tab("Activity", Icons.NavActivity, Icons.NavActivityFill, Icons.NavActivityHands, true),
     Tab("Atlas", Icons.NavFarms, Icons.NavFarmsFill, Icons.NavFarmsFolds, true),
     Tab("Backlog", Icons.NavBacklog, Icons.NavBacklogFill, Icons.NavBacklogLinks, false),
 )
-private val NAMES = listOf("Browse", "Wish list", "Activity", "Atlas", "Backlog")
+private val NAMES = listOf("Browse", "Shelf", "Activity", "Atlas", "Backlog")
 
 /** Heartbeat for the link to the Mac: a pulsing green dot while it answers, red when it does not. */
 @Composable
@@ -155,7 +155,7 @@ private fun Main(vm: AppState) {
                 when {
                     settings -> SettingsScreen(vm) { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) }
                     vm.tab == 0 -> BrowseScreen(vm, { profiles = true }) { session++; filters = true }
-                    vm.tab == 1 -> WishScreen(vm)
+                    vm.tab == 1 -> ShelfScreen(vm)
                     vm.tab == 2 -> ActivityScreen(vm)
                     vm.tab == 3 -> FarmsScreen(vm)
                     else -> BacklogScreen(vm)

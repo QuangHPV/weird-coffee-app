@@ -19,3 +19,13 @@ fun mergeRanking(base: List<String>, mine: List<String>, theirs: List<String>): 
         mine.filter { it !in removedByThem } + theirs.filter { it !in baseSet && it !in mineSet }
     }
 }
+
+/** The Wish list after bean `id` was dropped between the shown beans `ids`; hidden beans keep their places. */
+fun placeOnWishList(ranking: List<String>, id: String, ids: List<String>): List<String> {
+    if (id in ranking) {
+        val queue = ids.iterator()
+        return ranking.map { if (it in ids) queue.next() else it }
+    }
+    val below = ranking.indexOf(ids.getOrNull(ids.indexOf(id) + 1))
+    return if (below < 0) ranking + id else ranking.take(below) + id + ranking.drop(below)
+}

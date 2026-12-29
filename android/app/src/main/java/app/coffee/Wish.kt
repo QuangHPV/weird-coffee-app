@@ -40,13 +40,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 
 @Composable
-fun WishScreen(vm: AppState) {
+fun ShelfScreen(vm: AppState) {
+    if (vm.animatedShelf) { AnimatedShelf(vm); return }
     Column {
         Row(Modifier.padding(16.dp, 8.dp, 16.dp, 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Chip("Wish list", if (vm.showPurchased) "" else "on", { vm.showPurchased = false })
-            Chip("Purchased", if (vm.showPurchased) "on" else "", { vm.showPurchased = true })
+            for ((key, name) in listOf("picks" to "For you", "wish" to "Wish list", "tried" to "Purchased")) Chip(name, if (vm.shelfTab == key) "on" else "", { vm.openShelf(key) })
         }
-        if (vm.showPurchased) PurchasedList(vm) else SavedList(vm)
+        when (vm.shelfTab) { "picks" -> PicksList(vm); "tried" -> PurchasedList(vm); else -> SavedList(vm) }
+    }
+}
+
+/** The day's picks, then the vote sums they come from. */
+@Composable
+private fun PicksList(vm: AppState) {
+    val p = LocalPalette.current
+    val byId = vm.beans.associateBy { it.id }
+    val stale = vm.sources.filter { !it.upToDate }.associateBy { it.roaster }
+    val shown = vm.picks.filter { it.id in byId }
+    LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp, 8.dp, 16.dp, 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Txt("${shown.size} ${if (shown.size == 1) "bean" else "beans"}", Modifier.weight(1f), size = 15f, weight = 700)
+                IconBtn(Icons.Shuffle, "Another selection", { vm.shuffle() }, boxed = true, tint = p.text, enabled = !vm.busy, size = 40.dp)
+            }
+        }
+        items(shown, key = { it.id }) { pick ->
+            val bean = byId.getValue(pick.id)
+            BeanCard(
+                bean, bean.id in vm.ranking, vm.votes[bean.id] ?: 0, bean.id in vm.tried, stale[bean.roaster], true,
+                { vm.toggleWish(bean) }, { vm.vote(bean, it) }, { vm.toggleTried(bean) }, pick = pick,
+            )
+        }
+        if (shown.isEmpty()) item { Heading("Nothing new in stock", Modifier.padding(vertical = 28.dp), size = 20f) }
+        items(vm.taste?.tallies ?: emptyList(), key = { "t" + it.first }) { (name, rows) ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Eyebrow(name)
+                for (row in rows) Row(Modifier.fillMaxWidth()) {
+                    Txt(row.name, Modifier.weight(1f))
+                    Txt(signed(row.sum), weight = 700, color = if (row.sum > 0) upColor(p) else if (row.sum < 0) downColor(p) else p.text)
+                }
+            }
+        }
     }
 }
 

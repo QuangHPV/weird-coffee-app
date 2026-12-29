@@ -10,6 +10,9 @@ echo "$code" > version.code
 web=../../desktop/console/web
 if [ -d "$web" ]; then
   cp "$web/farm-map.js" "$web/world.json" "$web/shops.json" app/src/main/assets/farms/
+  # The animated shelf, with the flavour colours and icons.
+  cp "$web/shelf.js" "$web/shelf.css" app/src/main/assets/shelf/
+  sed -n '/^const FLAVOURS = \[/,/^\];/p' "$web/index.html" > app/src/main/assets/shelf/flavours.js
   grep -E '^  (\.farm|\[data-design|@keyframes farm)' "$web/index.html" > app/src/main/assets/farms/farm.css
 fi
 ./gradlew :app:assembleRelease -q

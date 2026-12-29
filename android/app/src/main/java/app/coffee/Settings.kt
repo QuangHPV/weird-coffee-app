@@ -55,6 +55,11 @@ fun SettingsScreen(vm: AppState, askNotifications: () -> Unit) {
                     Toggle(vm.notifications) { on -> vm.chooseNotifications(on); if (on) askNotifications() }
                 }
                 Hairline(Modifier.padding(horizontal = 20.dp))
+                Row(Modifier.fillMaxWidth().heightIn(min = ROW_HEIGHT).padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Txt("Animated shelf (experimental)", Modifier.weight(1f), size = 15.5f)
+                    Toggle(vm.animatedShelf) { vm.chooseAnimatedShelf(it) }
+                }
+                Hairline(Modifier.padding(horizontal = 20.dp))
                 Row2("This phone", null) { page = "phone" }
             }
             "appearance" -> Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {

@@ -18,10 +18,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 private const val HOST = "farms.local"   // not a real site: every file is answered from inside the app
 
-private fun Color.css() = "#%06X".format(toArgb() and 0xFFFFFF)
+fun Color.css() = "#%06X".format(toArgb() and 0xFFFFFF)
 
 /** The page's colour names, filled from the app's theme. */
-private fun themeCss(p: Palette): String {
+fun themeCss(p: Palette): String {
     val base = ":root { --bg: ${p.bg.css()}; --panel: ${p.panel.css()}; --text: ${p.text.css()}; --muted: ${p.muted.css()}; --line: ${p.line.css()}; --accent: ${p.accent.css()}; }"
     return if (p.dark) "$base .farm-stage, .farm-thumb { --land: #242a30; --origin: #3d4a44; --hi: #5fe0cf; --halo: #14181c; --coast: #14181c; --dot: #f2b45a; }" else base
 }

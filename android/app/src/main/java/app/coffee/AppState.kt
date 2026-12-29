@@ -43,9 +43,9 @@ class AppState(app: Application) : AndroidViewModel(app) {
     var taste by mutableStateOf<Taste?>(null)                // as the Mac last worked it out
     var votes by mutableStateOf<Map<String, Int>>(emptyMap())
     var tried by mutableStateOf<Set<String>>(emptySet())     // purchased bags, newest first; without a vote they wait for one
-    var showPurchased by mutableStateOf(false)               // which tab of the Wish list is open
+    var shelfTab by mutableStateOf("wish")                   // the open tab of the Shelf: picks (For you), wish or tried (Purchased)
+    var animatedShelf by mutableStateOf(settings.animatedShelf)
     var picks by mutableStateOf<List<Pick>>(emptyList())     // stay while you vote, until a shuffle or a new visit
-    var forYou by mutableStateOf(false)
     private var shuffleSeed = ""
     var roasters by mutableStateOf<Set<String>>(emptySet())      // the ones the user follows
     var allRoasters by mutableStateOf<List<String>>(emptyList())
@@ -185,11 +185,15 @@ class AppState(app: Application) : AndroidViewModel(app) {
         showTaste(Taste(readTaste()), true)
     }
 
-    fun showForYou(on: Boolean) {
-        if (on && !forYou) taste?.let { picks = it.picks }
-        forYou = on
-        focusId = null
+    fun openShelf(name: String) {
+        if (name == "picks" && shelfTab != name) newPicks()
+        shelfTab = name
     }
+
+    /** Takes the latest picks; they then stay while you vote. */
+    fun newPicks() { taste?.let { picks = it.picks } }
+
+    fun chooseAnimatedShelf(on: Boolean) { animatedShelf = on; settings.animatedShelf = on }
 
     /** Switches only once the Mac has answered, so one profile's list is never shown under another's name. */
     fun chooseProfile(id: Int) = act { openProfile(id) }
@@ -400,6 +404,11 @@ class AppState(app: Application) : AndroidViewModel(app) {
     fun toggleWish(bean: Bean) = saveRanking(if (bean.id in ranking) ranking - bean.id else ranking + bean.id)
     /** Tapping the arrow that is already on takes the vote back. */
     fun vote(bean: Bean, value: Int) = enqueue(JSONObject().put("op", "vote").put("id", bean.id).put("vote", if (votes[bean.id] == value) 0 else value).owned())
+    /** Puts a bean on the Wish list where it was dropped, `ids` being the beans shown there; hidden beans keep their places. */
+    fun placeWish(id: String, ids: List<String>) {
+        val next = placeOnWishList(ranking, id, ids)
+        if (next != ranking) saveRanking(next)
+    }
     fun toggleTried(bean: Bean) = enqueue(JSONObject().put("op", "tried").put("id", bean.id).put("tried", bean.id !in tried).owned())
     private fun JSONObject.owned() = if (profile > 0) put("profile", profile) else this
     fun saveRoasters(names: Set<String>) = enqueue(JSONObject().put("op", "roasters").put("names", JSONArray(names.toList())))

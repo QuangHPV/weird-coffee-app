@@ -30,6 +30,13 @@ class MergeTest {
         assertEquals(listOf("a", "x"), merged)
     }
 
+    @Test fun aBagDroppedOnTheShelfKeepsHiddenBeansInPlace() {
+        // "x" is on the list but not shown.
+        assertEquals(listOf("b", "x", "a", "c"), placeOnWishList(listOf("a", "x", "b", "c"), "a", listOf("b", "a", "c")))
+        assertEquals(listOf("a", "x", "new", "b"), placeOnWishList(listOf("a", "x", "b"), "new", listOf("a", "new", "b")))
+        assertEquals(listOf("a", "x", "new"), placeOnWishList(listOf("a", "x"), "new", listOf("a", "new")))
+    }
+
     @Test fun searchFindsALotByNameWhateverTheFiltersSay() {
         val bean = Bean("a", "Homeground", "El Diviso - Sidra", "", 54.0, 100.0, 54.0, false, true, "", null, "", null)
         fun found(search: String, roasters: Set<String> = setOf("Homeground")) = matches(bean, Filters(search = search), roasters, emptySet())
