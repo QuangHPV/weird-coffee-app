@@ -34,8 +34,9 @@ class Bean(
     }
 }
 
-private val MAP_COUNTRIES = setOf("bolivia", "brazil", "colombia", "costa rica", "ecuador", "el salvador", "ethiopia", "guatemala",
-    "honduras", "india", "indonesia", "kenya", "malaysia", "mexico", "nicaragua", "panama", "peru", "rwanda", "thailand")
+private val MAP_COUNTRIES = setOf("bolivia", "brazil", "colombia", "congo", "costa rica", "ecuador", "el salvador", "ethiopia", "guatemala",
+    "honduras", "india", "indonesia", "jamaica", "kenya", "malaysia", "mexico", "myanmar", "nicaragua", "panama", "papua new guinea", "peru",
+    "rwanda", "taiwan", "thailand", "uganda")
 
 /** What the bag size people buy costs; the data keeps per 100 g. */
 fun per200(per100g: Double) = per100g * 2

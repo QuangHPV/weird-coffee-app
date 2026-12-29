@@ -30,12 +30,17 @@
   .far .farm-map .pin { pointer-events: none; }
   .far .farm-map .pin .body { transform: scale(.45); }
   .far .farm-map .pin-name { display: none; }
+  .far .farm-map .pin.end { pointer-events: auto; }
+  .far .farm-map .pin.end .body { transform: scale(.7); }
+  .far .farm-map .pin-name.end { display: inline; }
+  .farm-panel header .farm-trace { min-height: 40px; }
+  .farm-beans .farm-trace { min-width: 40px; min-height: 36px; justify-content: center; }
 </style>
 </head>
 <body>
 <div class="farm-stage" id="farmStage">
   <svg class="farm-map" id="farmMap" aria-label="Map of coffee farms"></svg>
-  <div class="farm-tools"><div class="farm-mode" id="farmMode"><button type="button" data-mode="farms" title="Farms" aria-label="Farms"></button><button type="button" data-mode="cafes" title="Cafes" aria-label="Cafes"></button></div><button type="button" id="farmReset" title="Zoom all the way out" aria-label="Zoom all the way out"></button>
+  <div class="farm-tools"><div class="farm-mode" id="farmMode"><button type="button" data-mode="farms" title="Farms" aria-label="Farms"></button><button type="button" data-mode="shops" title="Shops" aria-label="Shops"></button></div><button type="button" id="farmReset" title="Zoom all the way out" aria-label="Zoom all the way out"></button>
     <details class="farm-menu" id="farmRoasters"><summary>Roasters</summary><div class="farm-roaster-list"></div></details></div>
   <details class="farm-menu farm-look" id="farmLook"><summary title="Map theme" aria-label="Map theme"></summary><div class="farm-looks"></div></details>
   <div class="farm-tip" id="farmTip" hidden></div>

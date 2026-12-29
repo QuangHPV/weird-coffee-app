@@ -70,6 +70,21 @@
   .farm-layouts { display: flex; gap: 6px; }
   .farm-layouts button { display: grid; place-items: center; width: 44px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); cursor: pointer; }
   .farm-layouts button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--panel); }
+  .farm-map .route path { fill: none; stroke-linecap: round; vector-effect: non-scaling-stroke; pointer-events: none; }
+  .farm-map .route .route-rim { stroke: var(--halo); stroke-width: 5.5px; opacity: .85; }
+  .farm-map .route .route-line { stroke: var(--hi); stroke-width: 2.6px; }
+  .farm-map .route.loose .route-line { stroke-dasharray: 2 7; }
+  .farm-map .route .route-head { fill: var(--hi); stroke: var(--halo); stroke-width: 1.2px; }
+  .farm-map .route-dot { fill: var(--hi); stroke: var(--halo); stroke-width: 2px; }
+  .farm-map .pin.end .body { animation: farm-land .45s cubic-bezier(.3, 1.6, .5, 1); }
+  @keyframes farm-land { from { transform: scale(.2); } }
+  .farm-stage.tracing .farm-map .pin:not(.end) { display: none; }
+  .farm-trace { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .farm-trace[aria-pressed="true"] { border-color: var(--hi); background: var(--hi); color: var(--halo); }
+  .farm-panel header .farm-trace { margin-top: 10px; padding: 6px 12px; }
+  .farm-beans .farm-trace { margin-left: 6px; padding: 2px; border-color: transparent; vertical-align: middle; }
+  .farm-beans .farm-trace:hover { border-color: var(--line); }
+  .farm-roles { margin-top: 4px; font-size: 13px; font-weight: 600; }
   .farm-address { margin: 0 0 12px; font-size: 13px; }
   .farm-maps { color: var(--text); font-weight: 600; }
   .farm-panel[hidden] { display: none; }

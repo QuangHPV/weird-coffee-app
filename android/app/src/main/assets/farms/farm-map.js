@@ -1,4 +1,5 @@
-// The Atlas tab: a map with one pin per farm (or per cafe, from cafes.json), and a panel about the clicked one.
+// The Atlas tab: a map with one pin per farm (or per shop, from shops.json), and a panel about the clicked one.
+// A shop is any business after the farm: it roasts, serves, or both.
 // Country outlines are world.json (Natural Earth, public domain). x is longitude, y is minus latitude.
 // Pin places are approximate: the centre of the farm's region, or of its country.
 
@@ -7,12 +8,13 @@ const PLACES = {
   bolivia: [-64.7, -16.7], "bolinda valley": [-67.6, -15.9], bolinda: [-67.6, -15.9], caranavi: [-67.57, -15.83], "la asunta": [-67.2, -16.13], yungas: [-67.4, -16.3], "la paz": [-68.1, -16.5],
   brazil: [-47.5, -15.5], "campo das vertentes": [-44.2, -21.1], "campos das vertentes": [-44.2, -21.1], "santo antonio do amparo": [-44.9, -20.9], cerrado: [-46.9, -18.9], mantiqueira: [-45.3, -22.2], "sul de minas gerais": [-45.6, -21.6], "minas gerais": [-45.0, -19.5],
   colombia: [-74.3, 4.6], antioquia: [-75.6, 6.5], aponte: [-77.0, 1.4], narino: [-77.5, 1.3], gaitania: [-75.8, 3.15], tolima: [-75.3, 4.0], garzon: [-75.63, 2.2], pitalito: [-76.05, 1.85], huila: [-75.7, 2.5], inza: [-76.06, 2.55], jambalo: [-76.32, 2.78], popayan: [-76.6, 2.44], "popayan cauca": [-76.6, 2.44], cauca: [-76.8, 2.4], quindio: [-75.7, 4.5], "valle del cauca": [-76.5, 3.9],
-  "costa rica": [-84.0, 9.9], aquiares: [-83.7, 9.93], turrialba: [-83.68, 9.9], brunca: [-83.3, 9.2], naranjo: [-84.38, 10.1], "western valley": [-84.45, 10.05], "central valley": [-84.1, 9.95],
+  "costa rica": [-84.0, 9.9], tarrazu: [-84.02, 9.66], aquiares: [-83.7, 9.93], turrialba: [-83.68, 9.9], brunca: [-83.3, 9.2], naranjo: [-84.38, 10.1], "western valley": [-84.45, 10.05], "central valley": [-84.1, 9.95],
   ecuador: [-78.5, -1.5], loja: [-79.2, -4.0], "yunguilla valley": [-79.3, -3.3],
   "el salvador": [-88.9, 13.75], alegria: [-88.49, 13.5], usulutan: [-88.45, 13.35], "tecapa-chinameca": [-88.5, 13.52], "apaneca-ilamatepec": [-89.65, 13.85], chalatenango: [-88.94, 14.15], "la palma": [-89.17, 14.32], "santa ana": [-89.56, 13.98],
   ethiopia: [39.5, 8.6], arbegona: [38.7, 6.7], "bench maji": [35.5, 6.9], bensa: [38.9, 6.5], sidama: [38.5, 6.75], "east guji": [39.2, 5.9], faficho: [38.4, 6.9], gedeb: [38.25, 5.9], gedeo: [38.3, 6.1], yirgacheffe: [38.2, 6.16], guji: [38.9, 5.8], "west arsi": [39.2, 7.0], oromia: [39.0, 7.5], hambela: [38.4, 5.9], uraga: [38.6, 6.15],
   guatemala: [-90.4, 15.5], acatenango: [-90.94, 14.55], huehuetenango: [-91.47, 15.32], "concepcion huista": [-91.67, 15.62], "la libertad": [-91.87, 15.5], palencia: [-90.36, 14.67], "san jose pinula": [-90.41, 14.55], fraijanes: [-90.44, 14.46],
   honduras: [-86.6, 14.9], chinacla: [-88.0, 14.15], marcala: [-88.04, 14.16], "santa barbara": [-88.25, 14.92], lempira: [-88.6, 14.4],
+  congo: [23.7, -2.9], jamaica: [-76.7, 18.05], myanmar: [96.5, 21.0], "papua new guinea": [144.3, -6.0], taiwan: [120.8, 23.5], uganda: [32.4, 1.3],
   india: [78.9, 20.6], karnataka: [75.7, 13.4], "western ghats": [75.8, 13.2],
   indonesia: [113.9, -2.5], aceh: [96.8, 4.65], "gayo highlands": [96.85, 4.6], bali: [115.2, -8.4], kintamani: [115.33, -8.25], gowa: [119.7, -5.3],
   kenya: [37.9, 0.0], "central highlands": [37.0, -0.6], karatina: [37.13, -0.48], nyeri: [36.95, -0.42], "nyeri county": [36.95, -0.42], kiambu: [36.83, -1.15], kirinyaga: [37.3, -0.55],
@@ -34,6 +36,7 @@ const LOOKS = [["plain", "Plain"], ["nature", "Nature"], ["paper", "Paper"], ["n
 const thumb = look => `<svg class="farm-thumb" data-look="${look}" viewBox="0 0 60 60" aria-hidden="true"><path d="M0 0H60V60H0Z" fill="var(--sea)"/>
   <path d="M10 0C16 8 8 14 14 22S30 30 28 40S34 54 30 60H60V0Z" fill="var(--land)" stroke="var(--coast)"/><path d="M28 14C36 8 50 12 52 22S46 40 38 36S20 22 28 14Z" fill="var(--origin)" stroke="var(--coast)"/><circle cx="40" cy="24" r="4.5" fill="var(--dot)"/></svg>`;
 const WORLD_ICON = '<circle cx="10.5" cy="10.5" r="8"/><path d="M16.2 16.2 21.5 21.5M2.5 10.5h16M10.5 2.5c3.6 4 3.6 12 0 16M10.5 2.5c-3.6 4-3.6 12 0 16"/>';   // zoom out, with the globe in the lens
+const TRACE_ICON = '<circle cx="5" cy="18" r="2.5"/><path d="M6 15.5C7 7.5 13 5 20 6.5M15.5 3 20.5 6.5 16.5 11"/>';
 const toolIcon = icon => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icon}</svg>`;
 const WORLD_VIEW = { x: -112, w: 270, y: null };  // y: set so the coffee belt sits in the middle
 const COARSE = matchMedia("(pointer: coarse)").matches;  // a touch screen
@@ -42,9 +45,9 @@ const ROASTER_COLORS = ["#e6194b", "#2f9e44", "#4363d8", "#f58231", "#911eb4", "
 
 const plain = text => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
 const svgNs = "http://www.w3.org/2000/svg";
-let mode = localStorage.getItem("atlasMode") === "cafes" ? "cafes" : "farms";
-let cafes = [];
-const count = n => `${n} ${mode === "cafes" ? "cafe" : "farm"}${n === 1 ? "" : "s"}`;
+let mode = ["shops", "cafes"].includes(localStorage.getItem("atlasMode")) ? "shops" : "farms";   // "cafes": its name before
+let shops = [];
+const count = n => `${n} ${mode === "shops" ? "shop" : "farm"}${n === 1 ? "" : "s"}`;
 let world = null, view = { ...WORLD_VIEW }, picked = null, farms = [];
 let design = localStorage.getItem("farmDesign") || "side";
 // Layout and theme were one setting before, so an old choice still gives the theme it used to.
@@ -62,29 +65,36 @@ const roasterMenu = document.getElementById("farmRoasters");
 
 const farmKey = (name, country) => plain(name).replace(/\b(farm|finca|estate|fazenda|hacienda)\b/g, "").replace(/\s+/g, " ").trim() + "|" + country;
 
-// One farm per farm name and country; the producer stands in when no farm is named.
-// Farms come from the roasters' listings and from what the cafes pour (cafes.json).
+const coffeeId = (shop, coffee) => `menu|${shop.name}|${coffee.name}`;
+
+// The farm a lot comes from: one per farm name and country; the producer stands in when no farm is named.
+function farmOf(b) {
+  const l = b.label;
+  if (!l || (l.origins || []).length !== 1) return null;
+  const name = b.farm?.farm || (l.producer && !l.producer.includes(";") ? l.producer : null);
+  if (!name || /smallholder|farmers|producers/i.test(name)) return null;  // a group, not a place
+  return { key: farmKey(name, l.origins[0]), name, country: l.origins[0] };
+}
+
+// Farms come from the roasters' listings and from what the shops serve (shops.json).
 function collect() {
   const found = new Map();
   for (const b of allBeans) {
-    const l = b.label;
-    if (!l || (l.origins || []).length !== 1) continue;
-    const name = b.farm?.farm || (l.producer && !l.producer.includes(";") ? l.producer : null);
-    if (!name || /smallholder|farmers|producers/i.test(name)) continue;  // a group, not a place
-    const country = l.origins[0];
-    const key = farmKey(name, country);
-    if (!found.has(key)) found.set(key, { key, name, country, region: null, producers: new Set(), history: "", beans: [], cafes: [] });
+    const l = b.label, named = farmOf(b);
+    if (!named) continue;
+    const { key } = named;
+    if (!found.has(key)) found.set(key, { ...named, region: null, producers: new Set(), history: "", beans: [], menus: [] });
     const farm = found.get(key);
     farm.region ||= l.region;
     if (l.producer) farm.producers.add(l.producer);
     if ((b.farm?.history || "").length > farm.history.length) farm.history = b.farm.history;
     farm.beans.push(b);
   }
-  for (const cafe of cafes) for (const coffee of cafe.coffees || []) {
+  for (const shop of shops) for (const coffee of shop.coffees || []) {
     if (!coffee.farm) continue;
     const key = farmKey(coffee.farm, coffee.country);
-    if (!found.has(key)) found.set(key, { key, name: coffee.farm, country: coffee.country, region: coffee.region, producers: new Set(), history: "", beans: [], cafes: [] });
-    found.get(key).cafes.push({ cafe, coffee });
+    if (!found.has(key)) found.set(key, { key, name: coffee.farm, country: coffee.country, region: coffee.region, producers: new Set(), history: "", beans: [], menus: [] });
+    found.get(key).menus.push({ shop, coffee });
   }
   const taken = new Map();  // farms already placed at a spot, to fan the next ones around it
   return [...found.values()].sort((a, b) => b.beans.length - a.beans.length).filter(farm => {
@@ -101,9 +111,9 @@ function collect() {
   });
 }
 
-// Cafes take the same shape as farms, so the map treats both alike.
-function cafePins() {
-  return cafes.map(cafe => ({ ...cafe, key: "cafe|" + cafe.name, region: cafe.city, area: null, producers: new Set(), history: "", beans: [], x: cafe.at[0], y: -cafe.at[1] }));
+// Shops take the same shape as farms, so the map treats both alike.
+function shopPins() {
+  return shops.map(shop => ({ ...shop, key: "shop|" + shop.name, region: shop.city, area: null, producers: new Set(), history: "", beans: [], x: shop.at[0], y: -shop.at[1] }));
 }
 
 function make(tag, attributes, parent, text) {
@@ -133,7 +143,8 @@ function ringPath(ring) {
 // Land and pins. Called when the beans change.
 function build() {
   svg.replaceChildren();
-  chosen = active = focus = null;
+  chosen = active = focus = route = null;
+  stage.classList.remove("tracing");
   const defs = make("defs", {}, svg);
   // A sub-region is denser towards its edge, so its outline reads as soft rather than a flat band.
   const gradient = make("radialGradient", { id: "farm-ring" }, defs);
@@ -149,7 +160,7 @@ function build() {
     make("feComposite", { in: "rough", in2: "specks", operator: "in" }, filter);
     return { filter, wobble, shift, grain, power: i ? 1.3 : 2 };
   });
-  layers = Object.fromEntries(["land", "sketch", "regions", "names", "pop", "pins", "run"].map(name => [name, make("g", {}, svg)]));
+  layers = Object.fromEntries(["land", "sketch", "regions", "routes", "names", "pop", "pins", "ends", "run"].map(name => [name, make("g", {}, svg)]));
   const origins = new Set(farms.map(f => f.country));
   countryPaths = new Map();
   for (const [name, rings] of Object.entries(world)) {
@@ -187,7 +198,7 @@ function build() {
   paintPins();
 }
 
-// A red barn for farms, a striped shop with a mug for cafes, drawn like a cartoon: flat colours, one thick dark line.
+// A red barn for farms, a striped shop for shops (a mug if it serves, a bean if it roasts), drawn like a cartoon: flat colours, one thick dark line.
 // "shape" is the part that takes the traced roasters' colours; "over" is drawn on it.
 const INK = "#3a2115", CREAM = "#fff6e2", RED = "#dc4a35";
 const line = (d, stroke, width) => ["path", { d, fill: "none", stroke, "stroke-width": width, "stroke-linecap": "round", "stroke-linejoin": "round" }];
@@ -200,16 +211,19 @@ const PINS = {
     over: [line(ROOF, INK, 3.6), line(ROOF, CREAM, 1.7), solid("M-1.7 -4.6H1.7V-1.5H-1.7Z", "#ffd257", .9),
       solid("M-3.7 1.6H3.7V8.6H-3.7Z", CREAM, 1), line("M-3.2 2.1L3.2 8.1M3.2 2.1L-3.2 8.1", RED, 1.2)],
   },
-  cafes: {
+  shops: {
     outline: "M-7.6 -9H7.6L9.1 -3V-1L7.6 .6V9H-7.6V.6L-9.1 -1V-3Z", shape: "M-7.1 -4H7.1V8.6H-7.1Z", colour: "#ffd98a",
-    over: [["path", { d: "M2.6 2.6H4A1.6 1.6 0 0 1 4 5.8H2.4", fill: "none", stroke: INK, "stroke-width": 1.4 }],
-      solid("M-4.2 1.4H2.8V4.6A2.6 2.6 0 0 1 .2 7.2H-1.6A2.6 2.6 0 0 1 -4.2 4.6Z", "#ffffff", 1.1),
-      ...awning.map((x, i) => solid(`M${x * .86} -8.6H${(x + 3.4) * .86}L${x + 3.4} -3V-1.9A1.7 1.7 0 0 1 ${x} -1.9V-3Z`, i % 2 ? CREAM : RED, .9))],
+    over: [...awning.map((x, i) => solid(`M${x * .86} -8.6H${(x + 3.4) * .86}L${x + 3.4} -3V-1.9A1.7 1.7 0 0 1 ${x} -1.9V-3Z`, i % 2 ? CREAM : RED, .9))],
   },
 };
 
+const MUG = [["path", { d: "M2.6 2.6H4A1.6 1.6 0 0 1 4 5.8H2.4", fill: "none", stroke: INK, "stroke-width": 1.4 }],
+  solid("M-4.2 1.4H2.8V4.6A2.6 2.6 0 0 1 .2 7.2H-1.6A2.6 2.6 0 0 1 -4.2 4.6Z", "#ffffff", 1.1)];
+const BEAN = transform => [["ellipse", { rx: 3.1, ry: 4, fill: "#9a5a2c", stroke: INK, "stroke-width": 1.1, transform: transform + " rotate(30)" }],
+  ["path", { d: "M0 -3.4C-1.6 -1.2 1.6 1.2 0 3.4", fill: "none", stroke: CREAM, "stroke-width": 1, "stroke-linecap": "round", transform: transform + " rotate(30)" }]];
+
 // Draws one pin into `parent`: the usual colour, or one slice per colour (several traced roasters).
-function drawPin(parent, kind, colours, id) {
+function drawPin(parent, kind, colours, id, shop) {
   const pin = PINS[kind];
   const g = make("g", { transform: "scale(1.3)" }, parent);
   make("path", { d: pin.outline, class: "rim" }, g);
@@ -223,7 +237,8 @@ function drawPin(parent, kind, colours, id) {
   }
   const [tag, attributes] = solid(pin.shape, colours.length > 1 ? "none" : colours[0] || pin.colour, 1.3);
   make(tag, attributes, g);
-  for (const [tag, attributes] of pin.over) make(tag, attributes, g);
+  const signs = kind === "farms" ? [] : !shop || shop.serves || !shop.roasts ? [...MUG, ...(shop?.roasts ? BEAN("translate(6.4 6.2) scale(.85)") : [])] : BEAN("translate(0 4) scale(1.15)");
+  for (const [tag, attributes] of [...pin.over, ...signs]) make(tag, attributes, g);
 }
 
 // A pin's shape: the usual colour, or the traced roasters' colours as slices when there are several.
@@ -233,7 +248,7 @@ function paintPins() {
     const body = pin.querySelector(".body");
     body.replaceChildren();
     const names = tracedAt(f);
-    drawPin(body, mode, names.map(roasterColor), pin.id);
+    drawPin(body, mode, names.map(roasterColor), pin.id, f);
     pin.style.display = visible(f) ? "" : "none";
   }
   for (const [country, paths] of countryPaths) for (const path of paths) path.classList.toggle("origin", farmsIn(country).length > 0);
@@ -250,7 +265,7 @@ function press(f, far) {
   stop();
   clearAll();
   pick(f.key);
-  const close = mode === "cafes" ? 0.4 : 5;
+  const close = mode === "shops" ? 0.4 : 5;
   const least = far ? close : Math.min(view.w, close);
   shown = () => fit([f.x], [f.y], 1, least);
   glide(shown());
@@ -294,11 +309,13 @@ function draw() {
     taken.push(r);
     make("text", { x, y, class: cls, "font-size": size * unit, "dominant-baseline": "middle" }, layers.names, text);
   };
-  if (view.w < 45) {  // close enough to show the growing regions
+  if (view.w < 45 && !route) {  // close enough to show the growing regions
     const areas = new Map();
     for (const f of farms) if (f.area && visible(f)) areas.set(f.area, PLACES[f.area]);
     for (const [name, [x, y]] of areas) label(x - name.length * 3 * unit, -y - 16 * unit, name.toUpperCase(), "area-name", 10);
   }
+
+  if (route) { drawRoute(unit, label); place(); return; }
 
   // Picked farm first, then the traced ones, so their names win the space.
   const rank = f => f.key === picked ? 2 : traced.size && tracedAt(f).length ? 1 : 0;
@@ -306,7 +323,7 @@ function draw() {
     const pin = pins.get(f.key);
     pin.setAttribute("transform", `translate(${f.x} ${f.y}) scale(${unit})`);
     pin.classList.toggle("picked", f.key === picked);
-    const name = mode === "cafes" && view.w > 2.5 ? f.region : f.name;  // from afar, a city's cafes share one spot
+    const name = mode === "shops" && view.w > 2.5 ? f.region : f.name;  // from afar, a city's shops share one spot
     label(f.x + (f.key === picked ? 24 : 16) * unit, f.y, name, f.key === picked ? "pin-name picked" : "pin-name", 11);
   }
   const front = pins.get(picked);
@@ -351,6 +368,7 @@ function stop() {
   zoomLeft = 0;
   clearTimeout(timer);
   layers?.run.replaceChildren();
+  landRoute();
   if (focus) focus.t = 1;
   tip.hidden = true;
 }
@@ -428,6 +446,7 @@ function clearFocus() {
 
 // Back to plain: no country, sub-region or name highlighted.
 function clearAll() {
+  clearRoute();
   markCountry(null);
   markRegion(null);
   clearFocus();
@@ -496,6 +515,7 @@ const clamp = (value, least, most) => Math.max(least, Math.min(most, value));
 // How much of the map a docked panel hides, at the right or at the bottom. A floating card does not count.
 function covered(box) {
   if (panel.hidden) return { right: 0, bottom: 0 };
+  if (route && design === "card" && !COARSE) return { right: panel.offsetWidth + 8, bottom: 0 };   // docked while tracing, see place
   const p = panel.getBoundingClientRect();
   if (p.width >= box.width * 0.9) return { right: 0, bottom: box.bottom - p.top };
   if (p.height >= box.height * 0.9) return { right: box.right - p.left, bottom: 0 };
@@ -535,8 +555,9 @@ function glide(to, done) {
     const cy = from.y + from.w / aspect / 2 + (to.y + to.w / aspect / 2 - from.y - from.w / aspect / 2) * s;
     view = { x: cx - w / 2, y: cy - w / aspect / 2, w };
     if (focus) focus.t = eased;
+    const flying = flyRoute(now);
     draw();
-    if (t < 1) frame = requestAnimationFrame(step);
+    if (t < 1 || flying) frame = requestAnimationFrame(step);
     else done?.();
   };
   frame = requestAnimationFrame(step);
@@ -568,7 +589,7 @@ function regionsIn(country, whole) {
     };
     region.name = region.area ? region.area.replace(/\b\w/g, c => c.toUpperCase()) : group[0].region || country;
     // The whole loop in view (it reaches about 1.15 times its radius), with room round it.
-    region.fit = () => fit([region.cx - region.rx * 1.15, region.cx + region.rx * 1.15], [region.cy - region.ry * 1.15, region.cy + region.ry * 1.15], 1.3, mode === "cafes" ? 0.1 : 2);
+    region.fit = () => fit([region.cx - region.rx * 1.15, region.cx + region.rx * 1.15], [region.cy - region.ry * 1.15, region.cy + region.ry * 1.15], 1.3, mode === "shops" ? 0.1 : 2);
     region.view = region.fit();
     region.d = looseLoop(region);
     region.d2 = looseLoop(region, 1);
@@ -578,6 +599,7 @@ function regionsIn(country, whole) {
 
 function zoomCountry(country, event) {
   stop();
+  clearRoute();
   const own = farmsIn(country);
   // Mainland and the islands with farms; far islands such as the Galapagos would shrink everything.
   const rings = ringsOf(country);
@@ -585,7 +607,7 @@ function zoomCountry(country, event) {
   const all = rings.map(bounds);
   const largest = Math.max(...all.map(b => b.size));
   const seen = all.filter(b => b.size === largest || own.some(f => f.x >= b.x1 && f.x <= b.x2 && f.y >= b.y1 && f.y <= b.y2));
-  shown = () => fit([...seen.flatMap(b => [b.x1, b.x2]), ...own.map(f => f.x)], [...seen.flatMap(b => [b.y1, b.y2]), ...own.map(f => f.y)], 1.15, mode === "cafes" ? 0.6 : 3);
+  shown = () => fit([...seen.flatMap(b => [b.x1, b.x2]), ...own.map(f => f.x)], [...seen.flatMap(b => [b.y1, b.y2]), ...own.map(f => f.y)], 1.15, mode === "shops" ? 0.6 : 3);
   const whole = shown();
   const box = svg.getBoundingClientRect(), unit = whole.w / box.width;
   const found = regionsIn(country, whole);
@@ -614,7 +636,7 @@ function zoomRegion(region, event) {
 }
 
 function zoom(factor, atX = 0.5, atY = 0.5) {
-  const w = Math.min(360, Math.max(mode === "cafes" ? 0.1 : 1.5, view.w * factor));
+  const w = Math.min(360, Math.max(mode === "shops" || route ? 0.1 : 1.5, view.w * factor));
   const h = view.h * w / view.w;
   view = { x: view.x + (view.w - w) * atX, y: view.y + (view.h - h) * atY, w, h };
   keepOnMap();
@@ -706,6 +728,7 @@ svg.addEventListener("wheel", event => {
 svg.addEventListener("pointerdown", event => {
   tip.hidden = true;
   cancelAnimationFrame(frame);
+  landRoute();
   clearTimeout(timer);
   zoomLeft = 0;
   trail = [];
@@ -764,24 +787,256 @@ window.addEventListener("pointermove", event => {
   follow(event.timeStamp, event.clientX, event.clientY);
 });
 
+// ---- Tracing: arrows from the farms to the shops, whichever end was asked about ----
+
+// Every coffee we know of, as one step list: a farm (or only a country), then the shops it passes through, in order.
+let steps = null;   // worked out once per render
+function chain() {
+  if (steps) return steps;
+  const list = [];
+  for (const b of allBeans) {
+    const seller = shops.find(s => s.name === b.roaster);
+    const farm = farmOf(b);
+    const countries = farm ? [farm.country] : b.label?.origins || [];
+    if (seller && countries.length) list.push({ id: b.id, farm: farm?.key, countries, shops: [seller] });
+  }
+  for (const s of shops) for (const c of s.coffees || []) {
+    const roaster = c.roaster && shops.find(r => r.name === c.roaster);
+    list.push({ id: coffeeId(s, c), farm: c.farm && farmKey(c.farm, c.country), countries: [c.country], shops: roaster ? [roaster, s] : [s] });
+  }
+  return steps = list;
+}
+
+// What a farm, a shop or one coffee has to do with. A lot also goes on to the shops that serve it from the same roaster.
+function linksOf(kind, id) {
+  const all = chain();
+  if (kind === "farms") return all.filter(l => l.farm === id);
+  if (kind === "shops") return all.filter(l => l.shops.some(s => "shop|" + s.name === id));
+  const one = all.find(l => l.id === id);
+  return one ? all.filter(l => l === one || (one.farm && l.farm === one.farm && l.shops.length > 1 && l.shops[0] === one.shops[0])) : [];
+}
+
+let route = null;   // { kind, id, links, nodes, arrows, unit, landed }: what is traced now
+const FLIGHT = 1100, HEAD = 15;   // ms for one arrow; px left free for the pin at its end
+const traceButton = (kind, id, label) => linksOf(kind, id).length
+  ? `<button type="button" class="farm-trace" data-trace="${escapeHtml(kind)}" data-id="${escapeHtml(id)}" aria-pressed="${route?.kind === kind && route.id === id}"${label ? "" : ' title="Trace" aria-label="Trace this coffee"'}>${toolIcon(TRACE_ICON)}${label ? "Trace" : ""}</button>` : "";
+
+// A curve that bulges upwards, as { a, c, b }: start, bend, end.
+function arc(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, side = dx < 0 ? -0.2 : 0.2;
+  return { a, b, c: { x: (a.x + b.x) / 2 + side * dy, y: Math.max(-75, (a.y + b.y) / 2 - side * dx) } };
+}
+const mix = (p, q, t) => ({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+const along = ({ a, b, c }, t) => mix(mix(a, c, t), mix(c, b, t), t);
+
+// The part of the map, in pixels, where an arrow is in plain sight: not under the panel or the buttons.
+function clearing() {
+  const box = svg.getBoundingClientRect(), hidden = covered(box), side = COARSE ? 28 : 60;
+  return { box, left: side, top: 72, right: box.width - hidden.right - side, bottom: box.height - hidden.bottom - 40 };
+}
+
+// The view that shows every traced arrow and pin.
+function fitRoute() {
+  const { box, left, top, right, bottom } = clearing();
+  const points = [...route.nodes, ...route.arrows.flatMap(arrow => Array.from({ length: 21 }, (_, i) => along(arrow.curve, i / 20)))];
+  const xs = points.map(p => p.x), ys = points.map(p => p.y);
+  const x1 = Math.min(...xs), x2 = Math.max(...xs), y1 = Math.min(...ys), y2 = Math.max(...ys);
+  const unit = Math.max((x2 - x1) / (right - left), (y2 - y1) / (bottom - top), 0.4 / box.width);
+  return { x: (x1 + x2) / 2 - (left + right) / 2 * unit, y: (y1 + y2) / 2 - (top + bottom) / 2 * unit, w: unit * box.width };
+}
+
+// Pins and arrows for a zoom level (`unit`: degrees per pixel). Shops too close to tell apart share one pin.
+function layRoute(unit) {
+  const nodes = new Map(), arrows = new Map(), groups = [];
+  const allFarms = collect();
+  const origin = (key, make) => { if (!nodes.has(key)) nodes.set(key, make()); return nodes.get(key); };
+  const group = shop => {
+    let g = groups.find(g => g.items.includes(shop)) || groups.find(g => g.items[0].country === shop.country && Math.hypot(g.x - shop.x, g.y - shop.y) < 26 * unit);
+    if (!g) { g = { key: "to" + groups.length, kind: "shops", x: shop.x, y: shop.y, items: [] }; groups.push(g); nodes.set(g.key, g); }
+    if (!g.items.includes(shop)) g.items.push(shop);
+    return g;
+  };
+  const connect = (from, to, before) => {
+    const key = from.key + ">" + to.key;
+    if (!arrows.has(key)) arrows.set(key, { from, to, before: new Set(), t: 0, start: null, curve: arc(from, to) });
+    if (before) arrows.get(key).before.add(before);
+    return arrows.get(key);
+  };
+  const pinOf = shop => shopPins().find(s => s.name === shop.name);
+  const shopPin = new Map(shops.map(s => [s, pinOf(s)]));
+  if (route.kind === "shops") group(shopPin.get(shops.find(s => "shop|" + s.name === route.id)));   // the traced shop keeps its own spot
+  const farmed = new Set(route.links.filter(l => l.farm).flatMap(l => l.countries));
+  for (const link of route.links) {
+    const farm = link.farm && allFarms.find(f => f.key === link.farm);
+    // No farm named: the country stands in, unless a farm of that country is already shown.
+    const starts = farm ? [origin(farm.key, () => ({ key: farm.key, kind: "farms", x: farm.x, y: farm.y, items: [farm] }))]
+      : link.countries.filter(c => PLACES[plain(c)] && (!farmed.has(c) || route.kind === "coffee")).map(c =>
+        origin("from" + c, () => ({ key: "from" + c, kind: "country", name: c, x: PLACES[plain(c)][0], y: -PLACES[plain(c)][1], items: [] })));
+    const stops = link.shops.map(s => group(shopPin.get(s)));
+    for (const from of starts) {
+      let last = from, before = null;
+      for (const stop of stops) if (stop !== last) { before = connect(last, stop, before); last = stop; }
+    }
+  }
+  Object.assign(route, { nodes: [...nodes.values()], arrows: [...arrows.values()], unit });
+  layers.routes.replaceChildren();
+  layers.ends.replaceChildren();
+  route.arrows.forEach((arrow, i) => {
+    arrow.wait = i * Math.min(70, 900 / route.arrows.length);   // they take off one after another
+    const g = make("g", { class: "route" + (arrow.from.kind === "country" ? " loose" : ""), style: "display: none" }, layers.routes);
+    arrow.parts = [make("path", { class: "route-rim" }, g), make("path", { class: "route-line" }, g)];
+    arrow.head = make("path", { class: "route-head", d: "M-11 -6.5L3 0L-11 6.5L-7.5 0Z" }, g);
+  });
+  route.nodes.forEach((node, i) => {
+    const one = node.items.length === 1 ? node.items[0] : null;
+    node.name = one?.name || node.name || `${node.items[0].region}, ${node.items.length} shops`;
+    node.el = make("g", { class: "pin end", id: "end-" + i, tabindex: 0, role: "button", "aria-label": node.name, style: "display: none" }, layers.ends);
+    make("circle", { r: COARSE ? 16 : 11, class: "hit" }, node.el);
+    const body = make("g", { class: "body" }, node.el);
+    if (node.kind === "country") make("circle", { r: 5, class: "route-dot" }, body);
+    else drawPin(body, node.kind, [], node.el.id, one);
+    node.el.onclick = () => { if (!moved) openEnd(node); };
+    node.el.onkeydown = event => { if (event.key === "Enter") openEnd(node); };
+  });
+}
+
+// A click on a traced pin opens it; on several shops in one spot it zooms in until they come apart.
+function openEnd(node) {
+  if (node.kind === "country") return;
+  if (node.items.length === 1) {
+    const { key } = node.items[0], go = () => press(farms.find(f => f.key === key), mode !== node.kind);
+    if (mode === node.kind) go(); else setMode(node.kind).then(go);
+    return;
+  }
+  stop();
+  const items = node.items;
+  shown = () => fit(items.map(s => s.x), items.map(s => s.y), 1.6, 0.1);
+  glide(shown());
+}
+
+function showRoute(kind, id) {
+  stop();
+  clearAll();
+  setRegions([]);
+  route = { kind, id, links: linksOf(kind, id), nodes: [], arrows: [], landed: false };
+  layRoute(0);
+  // Which shops share a pin depends on the final zoom, and the final zoom on the pins.
+  layRoute(fitRoute().w / svg.getBoundingClientRect().width);
+  stage.classList.add("tracing");
+  renderPanel();
+  shown = fitRoute;
+  if (STILL.matches) { view = fitRoute(); landRoute(); draw(); return; }
+  glide(shown());
+}
+
+function clearRoute() {
+  if (!route) return;
+  route = null;
+  layers.routes.replaceChildren();
+  layers.ends.replaceChildren();
+  stage.classList.remove("tracing");
+  renderPanel();
+}
+
+// The hand takes over the map, or the panel moved: whatever is still flying lands at once.
+function landRoute() {
+  if (!route || route.landed) return;
+  for (const arrow of route.arrows) arrow.t = 1;
+  route.landed = true;
+}
+
+// Moves the arrows on by one frame; true while any is in the air. An arrow takes off once its start is in sight, and its
+// head waits at the edge of the screen while the map is still zooming out, so the whole of it is always in view.
+function flyRoute(now) {
+  if (!route || route.landed) return false;
+  const area = clearing(), unit = view.w / area.box.width;
+  const top = view.y, seen = p => {
+    const x = (p.x - view.x) / unit, y = (p.y - top) / unit;
+    return x >= area.left - 1 && x <= area.right + 1 && y >= area.top - 1 && y <= area.bottom + 1;
+  };
+  for (const arrow of route.arrows) {
+    if (arrow.t === 1) continue;
+    if (arrow.start === null) {
+      if ([...arrow.before].some(a => a.t < 1) || !seen(arrow.from)) continue;
+      arrow.start = now + arrow.wait;
+    }
+    const p = clamp((now - arrow.start) / FLIGHT, 0, 1), eased = p * p * (3 - 2 * p);
+    while (arrow.t < eased) {
+      const next = Math.min(eased, arrow.t + 0.005);
+      if (!seen(along(arrow.curve, next))) break;
+      arrow.t = next;
+    }
+  }
+  route.landed = route.arrows.every(a => a.t === 1);
+  return !route.landed;
+}
+
+// Puts the traced arrows and pins where the current view wants them; `label` writes a name beside a pin.
+function drawRoute(unit, label) {
+  if (route.landed && Math.abs(Math.log(unit / route.unit)) > 0.3) {   // zoomed since: shops may come apart, or join
+    layRoute(unit);
+    for (const arrow of route.arrows) arrow.t = 1;
+  }
+  for (const { curve, t, parts, head } of route.arrows) {
+    const length = Math.hypot(curve.b.x - curve.a.x, curve.b.y - curve.a.y);
+    const end = t * Math.max(0.3, 1 - HEAD * unit / length), tip = along(curve, end), bend = mix(curve.a, curve.c, end), back = mix(curve.c, curve.b, end);
+    for (const part of parts) part.setAttribute("d", `M${curve.a.x} ${curve.a.y}Q${bend.x} ${bend.y} ${tip.x} ${tip.y}`);
+    head.setAttribute("transform", `translate(${tip.x} ${tip.y}) scale(${unit}) rotate(${Math.atan2(back.y - bend.y, back.x - bend.x) * 180 / Math.PI})`);
+    head.parentNode.style.display = t > 0 ? "" : "none";
+  }
+  const asked = route.kind === "coffee" ? null : route.id, area = clearing();
+  const main = node => node.items.some(item => item.key === asked);
+  for (const node of [...route.nodes].sort((a, b) => main(b) - main(a) || (b.kind === "shops") - (a.kind === "shops"))) {
+    const up = main(node) || route.arrows.some(a => (a.from === node && a.t > 0) || (a.to === node && a.t === 1));
+    node.el.style.display = up ? "" : "none";
+    node.el.setAttribute("transform", `translate(${node.x} ${node.y}) scale(${unit})`);
+    if (!up) continue;
+    // A farm's name sits beside it; a shop's goes underneath, clear of the arrows and not past the edge.
+    const width = node.name.length * 6.6 * unit, edge = view.x + (area.right + (COARSE ? 24 : 54)) * unit;
+    if (node.kind === "shops") label(Math.min(node.x - width / 2, edge - width), node.y + 22 * unit, node.name, main(node) ? "pin-name end picked" : "pin-name end", 11);
+    else label(node.x + 17 * unit, node.y, node.name, main(node) ? "pin-name end picked" : "pin-name end", 11);
+  }
+}
+
 function beanList(farm) {
   const roasters = Map.groupBy(farm.beans, b => b.roaster);
   return [...roasters].sort().map(([roaster, beans]) => `<button type="button" class="farm-roaster" data-roaster="${escapeHtml(roaster)}" aria-pressed="${traced.has(roaster)}" title="Show this roaster's farms on the map" style="--roaster: ${roasterColor(roaster)}">${escapeHtml(roaster)}</button><ul>${beans.map(b =>
-    `<li><a href="${escapeHtml(b.url)}" data-lot="${escapeHtml(b.id)}" target="_blank" rel="noopener" title="Show in Browse">${escapeHtml(b.title)}</a>${b.available ? "" : " <span>sold out</span>"}</li>`).join("")}</ul>`).join("");
+    `<li><a href="${escapeHtml(b.url)}" data-lot="${escapeHtml(b.id)}" target="_blank" rel="noopener" title="Show in Browse">${escapeHtml(b.title)}</a>${b.available ? "" : " <span>sold out</span>"}${traceButton("coffee", b.id)}</li>`).join("")}</ul>`).join("");
 }
 
-// What the cafes pour from this farm, and what a cafe pours; each entry leads to the other side.
-const cafeList = farm => [...Map.groupBy(farm.cafes, c => c.cafe)].map(([cafe, poured]) =>
-  `<button type="button" class="farm-link" data-mode="cafes" data-key="${escapeHtml("cafe|" + cafe.name)}">${escapeHtml(cafe.name)}</button><ul>${poured.map(({ coffee }) =>
-    `<li>${escapeHtml(coffee.name)}<small>${escapeHtml(coffee.about)}</small></li>`).join("")}</ul>`).join("");
-const coffeeList = cafe => `<ul>${(cafe.coffees || []).map(c =>
-  `<li>${c.farm ? `<button type="button" class="farm-link" data-mode="farms" data-key="${escapeHtml(farmKey(c.farm, c.country))}">${escapeHtml(c.name)}</button>` : escapeHtml(c.name)}<small>${escapeHtml(`${c.country}. ${c.about}`)}</small></li>`).join("")}</ul>`;
+// What the shops serve from this farm, and what a shop serves or sells; each entry leads to the other side.
+const shopLink = name => `<button type="button" class="farm-link" data-mode="shops" data-key="${escapeHtml("shop|" + name)}">${escapeHtml(name)}</button>`;
+const farmLink = (farm, name) => `<button type="button" class="farm-link" data-mode="farms" data-key="${escapeHtml(farm)}">${escapeHtml(name)}</button>`;
+const menuList = farm => [...Map.groupBy(farm.menus, m => m.shop)].map(([shop, served]) =>
+  `${shopLink(shop.name)}<ul>${served.map(({ coffee }) =>
+    `<li>${escapeHtml(coffee.name)}${traceButton("coffee", coffeeId(shop, coffee))}<small>${escapeHtml(coffee.about)}</small></li>`).join("")}</ul>`).join("");
+const titled = (title, list) => list ? `<h4 class="farm-cafes">${title}</h4>${list}` : "";
+function shopLists(shop) {
+  const placed = new Set(collect().map(f => f.key));
+  const name = (farm, text) => farm && placed.has(farm) ? farmLink(farm, text) : escapeHtml(text);
+  const menu = (shop.coffees || []).map(c =>
+    `<li>${name(c.farm && farmKey(c.farm, c.country), c.name)}${traceButton("coffee", coffeeId(shop, c))}<small>${escapeHtml(`${c.country}. ${c.about}`)}</small></li>`).join("");
+  const lots = allBeans.filter(b => b.roaster === shop.name && b.available).map(b =>
+    `<li>${name(farmOf(b)?.key, b.title)}${traceButton("coffee", b.id)}<small>${escapeHtml((b.label?.origins || []).join(", "))}</small></li>`).join("");
+  const roasters = [...new Set((shop.coffees || []).map(c => c.roaster).filter(Boolean))];
+  const served = shops.filter(s => (s.coffees || []).some(c => c.roaster === shop.name));
+  return titled("Roasted by", roasters.map(shopLink).join("<br>")) + titled("Roasts for", served.map(s => shopLink(s.name)).join("<br>"))
+    + titled("Menu", menu && `<ul>${menu}</ul>`) + titled("Beans for sale", lots && `<ul>${lots}</ul>`);
+}
 
 function linkPins() {
   panel.querySelectorAll(".farm-link").forEach(link => {
     link.onclick = event => {
       event.stopPropagation();
       setMode(link.dataset.mode).then(() => press(farms.find(f => f.key === link.dataset.key), true));
+    };
+  });
+  panel.querySelectorAll(".farm-trace").forEach(button => {
+    button.onclick = event => {
+      event.stopPropagation();
+      if (button.getAttribute("aria-pressed") === "true") { stop(); clearRoute(); draw(); return; }
+      picked ||= hovered;
+      showRoute(button.dataset.trace, button.dataset.id);
     };
   });
 }
@@ -827,28 +1082,35 @@ function renderPanel() {
   const farm = farms.find(f => f.key === (picked || hovered));
   panel.hidden = !farm;
   if (!farm) return;
-  const where = [farm.region, farm.country].filter(Boolean).join(", ");
-  if (mode === "cafes") {
+  const where = [...new Set([farm.region, farm.country])].filter(Boolean).join(", ");
+  const scrolled = panel.dataset.key === farm.key ? panel.querySelector(".farm-beans")?.scrollTop : 0;   // tracing redraws the same panel
+  panel.dataset.key = farm.key;
+  if (mode === "shops") {
+    const roles = [farm.roasts && `Roasts${farm.roasts_as ? ` as ${farm.roasts_as}` : ""}`, farm.serves && (farm.roasts ? "serves" : "Serves")].filter(Boolean).join(", ");
+    const lists = shopLists(farm);
     const search = encodeURIComponent([farm.name, farm.address, where].filter(Boolean).join(", "));
     panel.innerHTML = `<button class="farm-close" type="button" aria-label="Close">&times;</button>
-      <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div></header>
-      <div class="farm-about"><p class="farm-history">${escapeHtml(farm.note)}</p>
-        ${farm.address ? `<p class="farm-address">${escapeHtml(farm.address)}</p>` : ""}
-        <a class="farm-maps" href="${escapeHtml(farm.link || "https://www.google.com/maps/search/?api=1&query=" + search)}" target="_blank" rel="noopener">Open in Google Maps</a></div>
-      ${farm.coffees ? `<div class="farm-beans">${coffeeList(farm)}</div>` : ""}`;
+      <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div>${roles ? `<div class="farm-roles">${escapeHtml(roles)}</div>` : ""}${traceButton("shops", farm.key, true)}</header>
+      <div class="farm-about">${farm.note ? `<p class="farm-history">${escapeHtml(farm.note)}</p>` : ""}
+        <p class="farm-address">${escapeHtml(farm.address || "Address not known, the pin is in the middle of the city")}</p>
+        ${farm.address ? `<a class="farm-maps" href="${escapeHtml(/google|goo\.gl/.test(farm.link || "") ? farm.link : "https://www.google.com/maps/search/?api=1&query=" + search)}" target="_blank" rel="noopener">Open in Google Maps</a>` : ""}
+        ${farm.link && !/google|goo\.gl/.test(farm.link) ? `<a class="farm-maps" href="${escapeHtml(farm.link)}" target="_blank" rel="noopener">Website</a>` : ""}</div>
+      ${lists ? `<div class="farm-beans">${lists}</div>` : ""}`;
     linkPins();
+    if (lists) panel.querySelector(".farm-beans").scrollTop = scrolled;
     panel.querySelector(".farm-close").onclick = () => { pick(null); refit(); };
     return;
   }
   panel.innerHTML = `<button class="farm-close" type="button" aria-label="Close">&times;</button>
     <header><h3>${escapeHtml(farm.name)}</h3><div class="farm-where">${escapeHtml(where)}</div>
-      ${farm.producers.size ? `<div class="farm-where">${escapeHtml([...farm.producers].join(", "))}</div>` : ""}</header>
+      ${farm.producers.size ? `<div class="farm-where">${escapeHtml([...farm.producers].join(", "))}</div>` : ""}${traceButton("farms", farm.key, true)}</header>
     <div class="farm-about">
       <p class="farm-history">${escapeHtml(farm.history || "No history in the listings yet.")}</p>
       <div class="farm-profile"><div><b>What it is about</b><span>Coming soon</span></div><div><b>Great if looking for</b><span>Coming soon</span></div></div>
     </div>
-    <div class="farm-beans">${beanList(farm)}${farm.cafes.length ? `<h4 class="farm-cafes">Cafes</h4>${cafeList(farm)}` : ""}</div>`;
+    <div class="farm-beans">${beanList(farm)}${titled("On the menu", menuList(farm))}</div>`;
   linkPins();
+  panel.querySelector(".farm-beans").scrollTop = scrolled;
   panel.querySelector(".farm-close").onclick = () => { pick(null); refit(); };
   // The app opens the lot in Browse; the shop link stays for lots it does not list.
   panel.querySelectorAll("[data-lot]").forEach(link => { link.onclick = event => { if (window.openLot?.(link.dataset.lot)) event.preventDefault(); }; });
@@ -865,6 +1127,11 @@ function place() {
   const farm = farms.find(f => f.key === (picked || hovered));
   if (design !== "card" || COARSE || !farm) return;
   const box = svg.getBoundingClientRect(), unit = view.w / box.width;
+  if (route) {   // out of the arrows' way
+    panel.style.left = `${box.width - panel.offsetWidth - 8}px`;
+    panel.style.top = "8px";
+    return;
+  }
   const x = (farm.x - view.x) / unit, y = (farm.y - view.y) / unit;
   const left = x + 18 + panel.offsetWidth > box.width ? x - 18 - panel.offsetWidth : x + 18;
   panel.style.left = `${Math.max(8, left)}px`;
@@ -923,9 +1190,9 @@ worldButton.onclick = () => {
   goHome();
 };
 
-// The whole coffee belt, or everywhere there is a cafe.
+// The whole coffee belt, or everywhere there is a shop.
 function goHome() {
-  shown = mode === "cafes" ? () => fit(farms.map(f => f.x), farms.map(f => f.y), 1.8, 8)
+  shown = mode === "shops" ? () => fit(farms.map(f => f.x), farms.map(f => f.y), 1.8, 8)
     : () => fit([WORLD_VIEW.x, WORLD_VIEW.x + WORLD_VIEW.w], [-4], 1, WORLD_VIEW.w);
   glide(shown());
 }
@@ -934,7 +1201,7 @@ const modeButtons = document.querySelectorAll("#farmMode button");
 for (const button of modeButtons) drawPin(make("svg", { viewBox: "-14 -14 28 28" }, button), button.dataset.mode, [], "");
 function showMode() {
   for (const button of modeButtons) button.setAttribute("aria-pressed", button.dataset.mode === mode);
-  roasterMenu.hidden = mode === "cafes";  // cafes are not tied to roasters
+  roasterMenu.hidden = mode === "shops";  // it filters farms
 }
 function setMode(name) {
   mode = name;
@@ -966,16 +1233,17 @@ window.showLot = id => { wanted = id; };  // shown at the next render
 let worldLoad = null;
 window.renderFarms = async () => {
   const first = !worldLoad;
-  [world, cafes] = await (worldLoad ||= Promise.all(["world.json", "cafes.json"].map(file => fetch(file).then(response => response.json()))));
+  [world, shops] = await (worldLoad ||= Promise.all(["world.json", "shops.json"].map(file => fetch(file).then(response => response.json()))));
   if (wanted) mode = "farms";
-  farms = mode === "cafes" ? cafePins() : collect();
+  steps = null;
+  farms = mode === "shops" ? shopPins() : collect();
   showMode();
   regions = [];
   build();
   renderRoasters();
   renderPanel();
   setDesign(design);
-  if (first && mode === "cafes") goHome();
+  if (first && mode === "shops") goHome();
   const farm = wanted && farms.find(f => f.beans.some(b => b.id === wanted));
   if (!farm) return;
   wanted = null;
